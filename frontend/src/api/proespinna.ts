@@ -52,6 +52,18 @@ export type Registro = {
   fechaCreacion: string;
   fechaActualizacion: string | null;
   fechaEnvio: string | null;
+  /** Último comentario del revisor cuando el registro está OBSERVADO. */
+  observacion: string | null;
+};
+
+/** Una línea del historial; estatusAnterior es null en la creación. */
+export type HistorialItem = {
+  id: number;
+  estatusAnterior: Estatus | null;
+  estatusNuevo: Estatus;
+  comentario: string | null;
+  usuario: string;
+  fecha: string;
 };
 
 export type RegistroDatos = {
@@ -82,8 +94,42 @@ export const proespinnaApi = {
   editar: (token: string, id: number, datos: RegistroDatos) =>
     api<Registro>(`${BASE}/${id}`, { method: 'PUT', body: datos, token }),
   eliminar: (token: string, id: number) => api<void>(`${BASE}/${id}`, { method: 'DELETE', token }),
+  /** Envía un BORRADOR o reenvía un OBSERVADO ya corregido. */
   enviar: (token: string, id: number) => api<Registro>(`${BASE}/${id}/enviar`, { method: 'POST', token }),
+  historial: (token: string, id: number) => api<HistorialItem[]>(`${BASE}/${id}/historial`, { token }),
 };
+
+/** Bandeja de revisión (permiso DAR_SEGUIMIENTO: administrador y superadmin). */
+export type DetalleSeguimiento = { registro: Registro; historial: HistorialItem[] };
+export type ResumenSeguimiento = {
+  porRevisar: number;
+  observados: number;
+  aprobados: number;
+  borradores: number;
+  total: number;
+};
+
+export const seguimientoApi = {
+  /** Registros enviados de todas las secretarías (sin borradores), los más recientes primero. */
+  bandeja: (token: string) => api<Registro[]>('/api/seguimiento/registros', { token }),
+  detalle: (token: string, id: number) => api<DetalleSeguimiento>(`/api/seguimiento/registros/${id}`, { token }),
+  resumen: (token: string) => api<ResumenSeguimiento>('/api/seguimiento/resumen', { token }),
+  aprobar: (token: string, id: number, comentario: string | null) =>
+    api<DetalleSeguimiento>(`/api/seguimiento/registros/${id}/aprobar`, {
+      method: 'POST',
+      body: { comentario },
+      token,
+    }),
+  observar: (token: string, id: number, comentario: string) =>
+    api<DetalleSeguimiento>(`/api/seguimiento/registros/${id}/observar`, {
+      method: 'POST',
+      body: { comentario },
+      token,
+    }),
+};
+
+/** El revisor solo decide sobre lo enviado (SeguimientoService.decidir). */
+export const sePuedeRevisar = (e: Estatus) => e === 'ENVIADO' || e === 'EN_REVISION';
 
 /** Periodos de captura (solo SUPERADMINISTRADOR). */
 export const periodosApi = {
@@ -97,6 +143,7 @@ export const periodosApi = {
 export const ESTATUS: Record<Estatus, { texto: string; fondo: string; color: string }> = {
   BORRADOR: { texto: 'Borrador', fondo: '#EEEEF2', color: '#45455A' },
   ENVIADO: { texto: 'Enviado', fondo: '#E0ECFF', color: '#1D4ED8' },
+  // (el revisor lo ve como "Por revisar")
   EN_REVISION: { texto: 'En revisión', fondo: '#FEF3C7', color: '#92400E' },
   OBSERVADO: { texto: 'Observado', fondo: '#FDE2E1', color: '#B3261E' },
   APROBADO: { texto: 'Aprobado', fondo: '#E6F4EA', color: '#1E7B34' },

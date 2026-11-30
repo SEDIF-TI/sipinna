@@ -12,6 +12,7 @@ import {
   ESTATUS,
   FILAS_BENEFICIARIOS,
   isoADmy,
+  HistorialItem,
   ItemCatalogo,
   Periodo,
   proespinnaApi,
@@ -21,6 +22,7 @@ import {
 } from '../../api/proespinna';
 import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Boton, Campo, Dialogo, Opciones } from '../../components/form';
+import { Historial } from '../../components/DetalleRegistro';
 import { colors, radius } from '../../theme';
 
 type Props = {
@@ -113,6 +115,22 @@ function Formulario({
   const [guardando, setGuardando] = useState<'borrador' | 'envio' | null>(null);
   const [confirmarEnvio, setConfirmarEnvio] = useState(false);
   const [eligiendoEstrategia, setEligiendoEstrategia] = useState(false);
+  const [historial, setHistorial] = useState<HistorialItem[] | null>(null);
+  const esReenvio = registro?.estatus === 'OBSERVADO';
+  const registroId = registro?.id;
+
+  // Historial de estatus del registro (se vuelve a pedir si cambia de id al crearse).
+  useEffect(() => {
+    if (!registroId) return;
+    let cancelado = false;
+    proespinnaApi
+      .historial(token, registroId)
+      .then((h) => !cancelado && setHistorial(h))
+      .catch(() => !cancelado && setHistorial([]));
+    return () => {
+      cancelado = true;
+    };
+  }, [registroId, token]);
 
   // El periodo del registro puede ya estar cerrado; se muestra igual.
   const periodos = useMemo(() => {
@@ -206,7 +224,7 @@ function Formulario({
     try {
       const r = await persistir(datos);
       await proespinnaApi.enviar(token, r.id);
-      onVolver(`Se envió «${r.nombreActividad}» a revisión.`);
+      onVolver(`Se ${esReenvio ? 'reenvió' : 'envió'} «${r.nombreActividad}» a revisión.`);
     } catch (e) {
       setConfirmarEnvio(false);
       mostrarError(e);
@@ -247,7 +265,11 @@ function Formulario({
         />
       ) : null}
       {registro?.estatus === 'OBSERVADO' ? (
-        <Aviso tono="error" texto="El administrador pidió correcciones. Revisa el registro y vuelve a enviarlo." />
+        <View style={styles.observacion}>
+          <Text style={styles.observacionTitulo}>El administrador pidió correcciones</Text>
+          {registro.observacion ? <Text style={styles.observacionTexto}>«{registro.observacion}»</Text> : null}
+          <Text style={styles.observacionTexto}>Corrige el registro y vuelve a enviarlo a revisión.</Text>
+        </View>
       ) : null}
 
       <Tarjeta titulo="1. Periodo y estrategia">
@@ -402,6 +424,12 @@ function Formulario({
         />
       </Tarjeta>
 
+      {registro ? (
+        <Tarjeta titulo="Historial">
+          {historial ? <Historial items={historial} /> : <ActivityIndicator color={colors.primary} />}
+        </Tarjeta>
+      ) : null}
+
       {errorGeneral ? <Aviso tono="error" texto={errorGeneral} /> : null}
 
       <View style={styles.barra}>
@@ -418,7 +446,7 @@ function Formulario({
                 onPress={guardarBorrador}
               />
               <Boton
-                texto="Enviar a revisión"
+                texto={esReenvio ? 'Reenviar a revisión' : 'Enviar a revisión'}
                 icono="paper-plane-outline"
                 deshabilitado={!!guardando || sinPeriodo}
                 onPress={pedirEnvio}
@@ -430,7 +458,7 @@ function Formulario({
 
       <Dialogo
         visible={confirmarEnvio}
-        titulo="¿Enviar a revisión?"
+        titulo={esReenvio ? '¿Reenviar a revisión?' : '¿Enviar a revisión?'}
         ancho={460}
         onCerrar={() => setConfirmarEnvio(false)}
         pie={
@@ -794,5 +822,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   botones: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  observacion: {
+    gap: 6,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#FDE2E1',
+    borderWidth: 1,
+    borderColor: '#F6C1BE',
+  },
+  observacionTitulo: { fontSize: 15, fontWeight: '700', color: '#7F1D1D' },
+  observacionTexto: { fontSize: 14, lineHeight: 21, color: '#7F1D1D' },
   texto: { fontSize: 15, lineHeight: 23, color: colors.textMuted },
 });

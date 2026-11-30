@@ -15,6 +15,7 @@ import { colors } from '../theme';
 import { leerTokenRestablecer, limpiarUrl } from './enlaces';
 import { RutaPrivada, rutasDelUsuario } from './rutas';
 import PeriodosScreen from '../screens/admin/PeriodosScreen';
+import SeguimientoScreen, { SeguimientoInicial } from '../screens/seguimiento/SeguimientoScreen';
 
 type Publica = { tipo: 'login' } | { tipo: 'recuperar' } | { tipo: 'restablecer'; token: string };
 
@@ -31,15 +32,25 @@ export default function AppNavigator() {
   const [ruta, setRuta] = useState<RutaPrivada>('inicio');
   // Con qué vista abre el módulo Captura (lista, formulario nuevo o un registro).
   const [captura, setCaptura] = useState<{ inicial: CapturaInicial; n: number }>({ inicial: { tipo: 'lista' }, n: 0 });
+  // Igual para Seguimiento (bandeja o un registro abierto desde el inicio).
+  const [seguimiento, setSeguimiento] = useState<{ inicial: SeguimientoInicial; n: number }>({
+    inicial: { tipo: 'bandeja' },
+    n: 0,
+  });
   const tipoAnterior = useRef(estado.tipo);
 
   const navegar = (r: RutaPrivada) => {
     if (r === 'captura') setCaptura((c) => ({ inicial: { tipo: 'lista' }, n: c.n + 1 }));
+    if (r === 'seguimiento') setSeguimiento((s) => ({ inicial: { tipo: 'bandeja' }, n: s.n + 1 }));
     setRuta(r);
   };
   const abrirCaptura = (inicial: CapturaInicial) => {
     setCaptura((c) => ({ inicial, n: c.n + 1 }));
     setRuta('captura');
+  };
+  const abrirSeguimiento = (inicial: SeguimientoInicial) => {
+    setSeguimiento((s) => ({ inicial, n: s.n + 1 }));
+    setRuta('seguimiento');
   };
 
   // Al iniciar o cerrar sesión se vuelve al inicio / login.
@@ -98,12 +109,14 @@ export default function AppNavigator() {
         esCapturista(estado.usuario.rol) ? (
           <InicioCapturistaScreen onAbrirCaptura={abrirCaptura} />
         ) : (
-          <InicioAdminScreen onNavegar={navegar} />
+          <InicioAdminScreen onNavegar={navegar} onAbrirSeguimiento={abrirSeguimiento} />
         )
       ) : rutaValida === 'usuarios' ? (
         <UsuariosSecretariasScreen />
       ) : rutaValida === 'captura' ? (
         <CapturaScreen key={captura.n} inicial={captura.inicial} />
+      ) : rutaValida === 'seguimiento' ? (
+        <SeguimientoScreen key={seguimiento.n} inicial={seguimiento.inicial} />
       ) : rutaValida === 'periodos' ? (
         <PeriodosScreen />
       ) : (
