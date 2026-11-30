@@ -14,6 +14,8 @@ import CapturaScreen, { CapturaInicial } from '../screens/captura/CapturaScreen'
 import { colors } from '../theme';
 import { leerTokenRestablecer, limpiarUrl } from './enlaces';
 import { RutaPrivada, rutasDelUsuario } from './rutas';
+import ConsultaScreen from '../screens/consulta/ConsultaScreen';
+import ReportesScreen from '../screens/reportes/ReportesScreen';
 import PeriodosScreen from '../screens/admin/PeriodosScreen';
 import SeguimientoScreen, { SeguimientoInicial } from '../screens/seguimiento/SeguimientoScreen';
 
@@ -117,6 +119,10 @@ export default function AppNavigator() {
         <CapturaScreen key={captura.n} inicial={captura.inicial} />
       ) : rutaValida === 'seguimiento' ? (
         <SeguimientoScreen key={seguimiento.n} inicial={seguimiento.inicial} />
+      ) : rutaValida === 'consulta' ? (
+        <ConsultaScreen />
+      ) : rutaValida === 'reportes' ? (
+        <ReportesScreen />
       ) : rutaValida === 'periodos' ? (
         <PeriodosScreen />
       ) : (

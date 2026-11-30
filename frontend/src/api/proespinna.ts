@@ -86,6 +86,8 @@ const BASE = '/api/proespinna/registros';
 export const proespinnaApi = {
   estrategias: (token: string) => api<ItemCatalogo[]>('/api/catalogos/estrategias?programa=PROESPINNA', { token }),
   municipios: (token: string) => api<ItemCatalogo[]>('/api/catalogos/municipios', { token }),
+  /** Secretarías activas (solo siglas y nombre). */
+  secretarias: (token: string) => api<ItemCatalogo[]>('/api/catalogos/secretarias', { token }),
   periodosAbiertos: (token: string) => api<Periodo[]>('/api/catalogos/periodos-abiertos', { token }),
 
   misRegistros: (token: string) => api<Registro[]>(BASE, { token }),

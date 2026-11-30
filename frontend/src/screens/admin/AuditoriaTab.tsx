@@ -39,7 +39,10 @@ const ACCIONES: Record<string, { texto: string; categoria: Categoria; tono: keyo
   REGISTRO_CREADO: { texto: 'Registro creado', categoria: 'registros', tono: 'info' },
   REGISTRO_EDITADO: { texto: 'Registro editado', categoria: 'registros', tono: 'info' },
   REGISTRO_ENVIADO: { texto: 'Registro enviado', categoria: 'registros', tono: 'exito' },
+  REGISTRO_REENVIADO: { texto: 'Registro reenviado', categoria: 'registros', tono: 'exito' },
   REGISTRO_ELIMINADO: { texto: 'Registro eliminado', categoria: 'registros', tono: 'peligro' },
+  REGISTRO_OBSERVADO: { texto: 'Registro observado', categoria: 'registros', tono: 'alerta' },
+  REGISTRO_APROBADO: { texto: 'Registro aprobado', categoria: 'registros', tono: 'exito' },
 };
 
 /** Si el backend agrega una acción nueva, se muestra con su clave tal cual. */

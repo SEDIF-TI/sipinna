@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatearFecha } from '../api/admin';
-import { EDADES, ESTATUS, Estatus, FILAS_BENEFICIARIOS, HistorialItem, isoADmy, Registro } from '../api/proespinna';
+import { Beneficiarios, EDADES, ESTATUS, Estatus, FILAS_BENEFICIARIOS, HistorialItem, isoADmy, Registro } from '../api/proespinna';
 import { colors } from '../theme';
 
 /** Registro PROESPINNA en solo lectura (lo usa el revisor). */
@@ -35,34 +35,7 @@ export default function DetalleRegistro({ registro: r }: { registro: Registro })
       </Bloque>
 
       <Bloque titulo="4. Población beneficiada">
-        <View>
-          <View style={styles.fila}>
-            <Text style={[styles.th, styles.colSexo]}>Sexo</Text>
-            {EDADES.map((e) => (
-              <Text key={e} style={[styles.th, styles.colNum]}>
-                {e.replace(' a ', '–')}
-              </Text>
-            ))}
-            <Text style={[styles.th, styles.colNum]}>Total</Text>
-          </View>
-          {FILAS_BENEFICIARIOS.map((f) => (
-            <View key={f.titulo} style={[styles.fila, styles.filaBorde]}>
-              <Text style={[styles.td, styles.colSexo, styles.negrita]}>{f.titulo}</Text>
-              {f.claves.map((c) => (
-                <Text key={c} style={[styles.td, styles.colNum]}>
-                  {r.beneficiarios[c]}
-                </Text>
-              ))}
-              <Text style={[styles.td, styles.colNum, styles.negrita]}>
-                {f.claves.reduce((t, c) => t + r.beneficiarios[c], 0)}
-              </Text>
-            </View>
-          ))}
-          <View style={[styles.fila, styles.filaTotal]}>
-            <Text style={styles.totalEtiqueta}>Total de NNA beneficiados</Text>
-            <Text style={styles.total}>{r.totalNna}</Text>
-          </View>
-        </View>
+        <TablaPoblacion valores={r.beneficiarios} total={r.totalNna} />
       </Bloque>
 
       {r.comentarios ? (
@@ -70,6 +43,40 @@ export default function DetalleRegistro({ registro: r }: { registro: Registro })
           <Text style={styles.valor}>{r.comentarios}</Text>
         </Bloque>
       ) : null}
+    </View>
+  );
+}
+
+/** NNA por sexo y edad, en solo lectura. */
+export function TablaPoblacion({ valores, total }: { valores: Beneficiarios; total: number }) {
+  return (
+    <View>
+      <View style={styles.fila}>
+        <Text style={[styles.th, styles.colSexo]}>Sexo</Text>
+        {EDADES.map((e) => (
+          <Text key={e} style={[styles.th, styles.colNum]}>
+            {e.replace(' a ', '–')}
+          </Text>
+        ))}
+        <Text style={[styles.th, styles.colNum]}>Total</Text>
+      </View>
+      {FILAS_BENEFICIARIOS.map((f) => (
+        <View key={f.titulo} style={[styles.fila, styles.filaBorde]}>
+          <Text style={[styles.td, styles.colSexo, styles.negrita]}>{f.titulo}</Text>
+          {f.claves.map((c) => (
+            <Text key={c} style={[styles.td, styles.colNum]}>
+              {valores[c]}
+            </Text>
+          ))}
+          <Text style={[styles.td, styles.colNum, styles.negrita]}>
+            {f.claves.reduce((t, c) => t + valores[c], 0)}
+          </Text>
+        </View>
+      ))}
+      <View style={[styles.fila, styles.filaTotal]}>
+        <Text style={styles.totalEtiqueta}>Total de NNA beneficiados</Text>
+        <Text style={styles.total}>{total.toLocaleString('es-MX')}</Text>
+      </View>
     </View>
   );
 }

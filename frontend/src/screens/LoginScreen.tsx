@@ -73,7 +73,7 @@ export default function LoginScreen({ onForgotPassword }: Props) {
           <View style={styles.form}>
             <View style={styles.field}>
               <Text style={styles.label} nativeID="label-usuario">
-                N° de control, correo o usuario *
+                Correo o Usuario *
               </Text>
               <TextInput
                 accessibilityLabelledBy="label-usuario"

@@ -22,7 +22,9 @@ import {
 } from '../../api/proespinna';
 import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Boton, Campo, Dialogo, Opciones } from '../../components/form';
+import CampoFecha from '../../components/CampoFecha';
 import { Historial } from '../../components/DetalleRegistro';
+import Selector from '../../components/Selector';
 import { colors, radius } from '../../theme';
 
 type Props = {
@@ -30,7 +32,15 @@ type Props = {
   onVolver: (mensaje?: string) => void;
 };
 
-type Catalogos = { estrategias: ItemCatalogo[]; municipios: ItemCatalogo[]; periodos: Periodo[] };
+type Catalogos = {
+  estrategias: ItemCatalogo[];
+  municipios: ItemCatalogo[];
+  periodos: Periodo[];
+  secretarias: ItemCatalogo[];
+};
+
+/** Valor de la opción "Otra" en Dependencia asociada. */
+const OTRA = '__otra__';
 
 const sinContorno = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
@@ -46,11 +56,13 @@ export default function CapturaFormScreen({ id, onVolver }: Props) {
       proespinnaApi.estrategias(token),
       proespinnaApi.municipios(token),
       proespinnaApi.periodosAbiertos(token),
+      // Si este catálogo falla se puede escribir la dependencia con "Otra".
+      proespinnaApi.secretarias(token).catch((): ItemCatalogo[] => []),
       id ? proespinnaApi.obtener(token, id) : Promise.resolve(null),
     ])
-      .then(([estrategias, municipios, periodos, r]) => {
+      .then(([estrategias, municipios, periodos, secretarias, r]) => {
         if (cancelado) return;
-        setCatalogos({ estrategias, municipios, periodos });
+        setCatalogos({ estrategias, municipios, periodos, secretarias });
         setRegistro(r);
       })
       .catch((e) => !cancelado && setErrorCarga(e instanceof Error ? e.message : 'No se pudo cargar el formulario.'));
@@ -99,6 +111,10 @@ function Formulario({
   const [periodoId, setPeriodoId] = useState<number | null>(inicial?.periodo.id ?? catalogos.periodos[0]?.id ?? null);
   const [estrategiaId, setEstrategiaId] = useState<number | null>(inicial?.estrategia.id ?? null);
   const [dependencia, setDependencia] = useState(inicial?.dependenciaAsociada ?? '');
+  // "Otra": la dependencia no está en el catálogo y se escribe a mano.
+  const [otraDependencia, setOtraDependencia] = useState(
+    () => !!dependencia && !catalogos.secretarias.some((s) => s.nombre === dependencia && s.nombre !== secretaria),
+  );
   const [nombreActividad, setNombreActividad] = useState(inicial?.nombreActividad ?? '');
   const [accionPuntual, setAccionPuntual] = useState(inicial?.accionPuntual ?? '');
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? '');
@@ -141,6 +157,7 @@ function Formulario({
 
   // Sin trimestre abierto el backend rechaza guardar o enviar.
   const sinPeriodo = editable && !periodos.some((p) => p.abierto);
+  const periodo = periodos.find((p) => p.id === periodoId) ?? null;
   const estrategia = catalogos.estrategias.find((e) => e.id === estrategiaId) ?? null;
   const total = totalBeneficiarios(beneficiarios);
 
@@ -150,6 +167,7 @@ function Formulario({
     const fin = dmyAIso(fechaConclusion);
     if (!periodoId) e.periodoId = 'Elige el periodo.';
     if (!estrategiaId) e.estrategiaId = 'Elige la estrategia.';
+    if (otraDependencia && !dependencia.trim()) e.dependenciaAsociada = 'Escribe el nombre de la dependencia o elige «Ninguna».';
     if (!nombreActividad.trim()) e.nombreActividad = 'Escribe el nombre del programa o actividad.';
     if (!accionPuntual.trim()) e.accionPuntual = 'Escribe la acción puntual.';
     if (!descripcion.trim()) e.descripcion = 'Escribe la descripción.';
@@ -305,15 +323,35 @@ function Formulario({
             </Text>
           ) : null}
         </View>
-        <Campo
+        <Selector
           etiqueta="Dependencia asociada"
-          placeholder="Si la acción se hizo con otra dependencia"
-          value={dependencia}
-          onChangeText={setDependencia}
-          maxLength={255}
+          tono="campo"
+          todos="Ninguna"
+          fija={{ valor: OTRA, texto: 'Otra (escribir el nombre)' }}
+          opciones={catalogos.secretarias
+            .filter((s) => s.nombre !== secretaria)
+            .map((s) => ({ valor: s.nombre, texto: `${s.nombre} (${s.clave})` }))}
+          valor={otraDependencia ? OTRA : dependencia}
+          onCambiar={(v) => {
+            if (v === OTRA && otraDependencia) return;
+            setOtraDependencia(v === OTRA);
+            setDependencia(v === OTRA ? '' : v);
+          }}
           deshabilitado={!editable}
-          error={errores.dependenciaAsociada}
         />
+        {otraDependencia ? (
+          <Campo
+            etiqueta="Nombre de la otra dependencia *"
+            placeholder="ej. Instituto Mexicano del Seguro Social"
+            value={dependencia}
+            onChangeText={setDependencia}
+            maxLength={255}
+            deshabilitado={!editable}
+            error={errores.dependenciaAsociada}
+          />
+        ) : errores.dependenciaAsociada ? (
+          <Text style={styles.error}>{errores.dependenciaAsociada}</Text>
+        ) : null}
       </Tarjeta>
 
       <Tarjeta titulo="2. Acción realizada">
@@ -375,25 +413,22 @@ function Formulario({
         ) : null}
         <View style={styles.fila}>
           <View style={styles.mitad}>
-            <Campo
+            <CampoFecha
               etiqueta="Fecha de inicio *"
-              placeholder="DD/MM/AAAA"
-              value={fechaInicio}
-              onChangeText={setFechaInicio}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
+              valor={fechaInicio}
+              onCambiar={setFechaInicio}
+              mesInicial={periodo?.fechaInicio}
               deshabilitado={!editable}
               error={errores.fechaInicio}
             />
           </View>
           <View style={styles.mitad}>
-            <Campo
+            <CampoFecha
               etiqueta="Fecha de conclusión *"
-              placeholder="DD/MM/AAAA"
-              value={fechaConclusion}
-              onChangeText={setFechaConclusion}
-              keyboardType="numbers-and-punctuation"
-              maxLength={10}
+              valor={fechaConclusion}
+              onCambiar={setFechaConclusion}
+              minima={dmyAIso(fechaInicio)}
+              mesInicial={periodo?.fechaInicio}
               deshabilitado={!editable}
               error={errores.fechaConclusion}
               ayuda="No puede ser antes de la fecha de inicio."
