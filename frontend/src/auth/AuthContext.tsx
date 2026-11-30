@@ -8,20 +8,26 @@ import {
   useRef,
   useState,
 } from 'react';
-import { api, registrarAlNoAutorizado } from '../api/client';
+import { api, ApiError, registrarAlNoAutorizado } from '../api/client';
 import { borrarSesion, guardarSesion, leerSesion } from './tokenStorage';
 import type { LoginResponse, MenuResponse, Modulo, Usuario } from './types';
 
 type Estado =
   | { tipo: 'cargando' }
   | { tipo: 'sinSesion'; aviso: string | null }
+  // Hay una sesión guardada, pero el servidor no responde: se conserva y se reintenta.
+  | { tipo: 'sinConexion' }
   | { tipo: 'conSesion'; token: string; usuario: Usuario; modulos: Modulo[] };
 
 type AuthValor = {
   estado: Estado;
   iniciarSesion: (identificador: string, password: string) => Promise<void>;
   cerrarSesion: () => Promise<void>;
+  /** Vuelve a intentar recuperar la sesión guardada. */
+  reintentar: () => void;
 };
+
+const SEGUNDOS_REINTENTO = 5;
 
 const AuthContext = createContext<AuthValor | null>(null);
 
@@ -35,6 +41,8 @@ async function cargarPerfil(token: string) {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
+  // Cada cambio vuelve a intentar recuperar la sesión; null = ya no hay que intentarlo.
+  const [intento, setIntento] = useState<number | null>(0);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const limpiarTemporizador = () => {
@@ -71,13 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [terminarSesion]);
 
   // Al abrir la app, recupera la sesión guardada si sigue vigente.
+  // Solo se borra si venció o si el backend la rechaza (401), no por fallas de red.
   useEffect(() => {
+    if (intento === null) return;
     let cancelado = false;
+    let espera: ReturnType<typeof setTimeout> | null = null;
     (async () => {
       const guardada = await leerSesion();
+      if (cancelado) return;
       if (!guardada || guardada.expiraEn <= Date.now()) {
-        await borrarSesion();
-        if (!cancelado) setEstado({ tipo: 'sinSesion', aviso: null });
+        await terminarSesion(guardada ? 'Tu sesión expiró. Vuelve a iniciar sesión.' : null);
         return;
       }
       try {
@@ -85,15 +96,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelado) return;
         setEstado({ tipo: 'conSesion', token: guardada.token, ...perfil });
         programarExpiracion(guardada.expiraEn);
-      } catch {
-        await borrarSesion();
-        if (!cancelado) setEstado({ tipo: 'sinSesion', aviso: null });
+      } catch (e) {
+        // Con 401, registrarAlNoAutorizado ya cerró la sesión.
+        if (cancelado || (e instanceof ApiError && e.status === 401)) return;
+        setEstado({ tipo: 'sinConexion' });
+        espera = setTimeout(() => setIntento((n) => (n === null ? null : n + 1)), SEGUNDOS_REINTENTO * 1000);
       }
     })();
     return () => {
       cancelado = true;
+      if (espera) clearTimeout(espera);
     };
-  }, [programarExpiracion]);
+  }, [intento, programarExpiracion, terminarSesion]);
 
   useEffect(() => limpiarTemporizador, []);
 
@@ -112,7 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [programarExpiracion],
   );
 
+  const reintentar = useCallback(() => setIntento((n) => (n === null ? null : n + 1)), []);
+
   const cerrarSesion = useCallback(async () => {
+    setIntento(null); // detiene los reintentos, si los hay
     if (estado.tipo === 'conSesion') {
       try {
         await api('/api/auth/logout', { method: 'POST', token: estado.token });
@@ -124,8 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [estado, terminarSesion]);
 
   const valor = useMemo(
-    () => ({ estado, iniciarSesion, cerrarSesion }),
-    [estado, iniciarSesion, cerrarSesion],
+    () => ({ estado, iniciarSesion, cerrarSesion, reintentar }),
+    [estado, iniciarSesion, cerrarSesion, reintentar],
   );
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;

@@ -15,6 +15,7 @@ import { colors } from '../theme';
 import { leerTokenRestablecer, limpiarUrl } from './enlaces';
 import { RutaPrivada, rutasDelUsuario } from './rutas';
 import ConsultaScreen from '../screens/consulta/ConsultaScreen';
+import SinConexionScreen from '../screens/SinConexionScreen';
 import ReportesScreen from '../screens/reportes/ReportesScreen';
 import PeriodosScreen from '../screens/admin/PeriodosScreen';
 import SeguimientoScreen, { SeguimientoInicial } from '../screens/seguimiento/SeguimientoScreen';
@@ -60,7 +61,7 @@ export default function AppNavigator() {
   useEffect(() => {
     const anterior = tipoAnterior.current;
     tipoAnterior.current = estado.tipo;
-    if (anterior === 'cargando') return;
+    if (anterior === 'cargando' || anterior === 'sinConexion') return;
     setRuta('inicio');
     setPublica({ tipo: 'login' });
   }, [estado.tipo]);
@@ -91,6 +92,8 @@ export default function AppNavigator() {
       />
     );
   }
+
+  if (estado.tipo === 'sinConexion') return <SinConexionScreen />;
 
   if (estado.tipo === 'sinSesion') {
     return publica.tipo === 'recuperar' ? (
