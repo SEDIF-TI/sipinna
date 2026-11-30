@@ -34,6 +34,11 @@ public class CatalogoController {
         return catalogoService.municipios();
     }
 
+    @GetMapping("/secretarias")
+    public List<ItemCatalogo> secretarias() {
+        return catalogoService.secretarias();
+    }
+
     @GetMapping("/periodos-abiertos")
     public List<PeriodoResponse> periodosAbiertos() {
         return periodoService.abiertos();
