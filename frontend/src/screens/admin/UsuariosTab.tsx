@@ -111,9 +111,8 @@ export default function UsuariosTab() {
       alinear: 'derecha',
       render: (u) => (
         <View style={styles.acciones}>
-          {u.activo ? (
-            <Boton compacto variante="secundario" texto="Editar" onPress={() => setModal({ tipo: 'editar', usuario: u })} />
-          ) : null}
+          {/* También en inactivos: conservan su secretaría y hay que poder cambiarla. */}
+          <Boton compacto variante="secundario" texto="Editar" onPress={() => setModal({ tipo: 'editar', usuario: u })} />
           {u.id === yo.id ? null : u.activo ? (
             <Boton
               compacto
