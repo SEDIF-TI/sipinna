@@ -15,12 +15,12 @@ export const MODULOS: Record<Modulo, { titulo: string; icono: Icono }> = {
   consulta: { titulo: 'Consulta', icono: 'search-outline' },
   seguimiento: { titulo: 'Seguimiento', icono: 'checkbox-outline' },
   reportes: { titulo: 'Reportes', icono: 'bar-chart-outline' },
-  usuarios: { titulo: 'Usuarios y secretarías', icono: 'people-outline' },
+  usuarios: { titulo: 'Usuarios', icono: 'people-outline' },
 };
 
 const EXTRA: Record<'inicio' | 'periodos', { titulo: string; icono: Icono }> = {
   inicio: { titulo: 'Inicio', icono: 'home-outline' },
-  periodos: { titulo: 'Periodos de captura', icono: 'calendar-outline' },
+  periodos: { titulo: 'Periodos', icono: 'calendar-outline' },
 };
 
 const info = (r: RutaPrivada) => (r === 'inicio' || r === 'periodos' ? EXTRA[r] : MODULOS[r]);
