@@ -9,11 +9,20 @@ public record RegistroProespinnaResponse(
         String estatus,
         ItemCatalogo secretaria,
         PeriodoResponse periodo,
+        Integer mesReportado,
+        ItemCatalogo objetivo,
         ItemCatalogo estrategia,
-        String dependenciaAsociada,
+        /** id de la acción del catálogo; null en registros anteriores al catálogo. */
+        Long accionPuntualId,
+        /** Texto "clave + descripción" de la acción puntual. */
         String accionPuntual,
+        /** Texto legible de las asociadas (catálogo + otros), o null si no aplica. */
+        String dependenciaAsociada,
+        List<ItemCatalogo> asociadas,
+        String otrasAsociadas,
         String nombreActividad,
         String descripcion,
+        int numeroActividades,
         String cobertura,
         List<ItemCatalogo> municipios,
         LocalDate fechaInicio,

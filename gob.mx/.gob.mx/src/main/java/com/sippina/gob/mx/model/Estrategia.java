@@ -27,6 +27,11 @@ public class Estrategia {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Objetivo prioritario al que pertenece (null en programas que no usan objetivos). */
+    @ManyToOne
+    @JoinColumn(name = "objetivo_id")
+    private Objetivo objetivo;
+
     public Estrategia(String programa, String clave, String descripcion) {
         this.programa = programa;
         this.clave = clave;
