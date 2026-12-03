@@ -1,10 +1,14 @@
 package com.sippina.gob.mx.controller;
 
 import com.sippina.gob.mx.dto.HistorialItem;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.RegistroProespinnaRequest;
 import com.sippina.gob.mx.dto.RegistroProespinnaResponse;
 import com.sippina.gob.mx.service.RegistroProespinnaService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -24,9 +28,18 @@ public class RegistroProespinnaController {
         this.registroService = registroService;
     }
 
+    /**
+     * Registros de mi secretaría, paginados.
+     * Ej: ?page=0&size=10&sort=fechaCreacion,desc&periodoId=1&estatus=OBSERVADO&q=rally
+     */
     @GetMapping
-    public List<RegistroProespinnaResponse> misRegistros(Authentication auth) {
-        return registroService.misRegistros(auth.getName());
+    public PaginaResponse<RegistroProespinnaResponse> misRegistros(
+            @RequestParam(required = false) Long periodoId,
+            @RequestParam(required = false) String estatus,
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 10, sort = "fechaCreacion", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication auth) {
+        return registroService.misRegistros(auth.getName(), periodoId, estatus, q, pageable);
     }
 
     @GetMapping("/{id}")

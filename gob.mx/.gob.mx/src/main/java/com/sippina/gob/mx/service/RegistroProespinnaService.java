@@ -3,6 +3,7 @@ package com.sippina.gob.mx.service;
 import com.sippina.gob.mx.dto.BeneficiariosDto;
 import com.sippina.gob.mx.dto.HistorialItem;
 import com.sippina.gob.mx.dto.ItemCatalogo;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.RegistroProespinnaRequest;
 import com.sippina.gob.mx.dto.RegistroProespinnaResponse;
 import com.sippina.gob.mx.exception.NegocioException;
@@ -10,9 +11,12 @@ import com.sippina.gob.mx.model.*;
 import com.sippina.gob.mx.repository.AccionPuntualRepository;
 import com.sippina.gob.mx.repository.EstrategiaRepository;
 import com.sippina.gob.mx.repository.MunicipioRepository;
+import com.sippina.gob.mx.repository.RegistroProespinnaFiltros;
 import com.sippina.gob.mx.repository.RegistroProespinnaRepository;
 import com.sippina.gob.mx.repository.SecretariaRepository;
 import com.sippina.gob.mx.repository.UsuarioRepository;
+import com.sippina.gob.mx.util.Paginacion;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,11 +67,15 @@ public class RegistroProespinnaService {
     }
 
     @Transactional(readOnly = true)
-    public List<RegistroProespinnaResponse> misRegistros(String username) {
+    public PaginaResponse<RegistroProespinnaResponse> misRegistros(String username, Long periodoId, String estatus,
+                                                                   String texto, Pageable pageable) {
         Secretaria secretaria = secretariaDe(usuario(username));
-        return registroRepository.findBySecretariaIdOrderByFechaCreacionDesc(secretaria.getId()).stream()
-                .map(this::aRespuesta)
-                .toList();
+        // La secretaría sale del token, nunca de la URL: así nadie ve registros de otra dependencia
+        var filtro = RegistroProespinnaFiltros.de(secretaria.getId(), periodoId,
+                RegistroProespinnaFiltros.estatus(estatus), false, texto);
+        return PaginaResponse.de(
+                registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroProespinnaFiltros.ORDEN_PERMITIDO)),
+                this::aRespuesta);
     }
 
     @Transactional(readOnly = true)

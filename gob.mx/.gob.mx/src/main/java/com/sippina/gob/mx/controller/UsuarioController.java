@@ -1,11 +1,14 @@
 package com.sippina.gob.mx.controller;
 
 import com.sippina.gob.mx.dto.EstadoRequest;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.UsuarioCrearRequest;
 import com.sippina.gob.mx.dto.UsuarioEditarRequest;
 import com.sippina.gob.mx.dto.UsuarioResponse;
 import com.sippina.gob.mx.service.UsuarioService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -30,9 +33,13 @@ public class UsuarioController {
         return usuarioService.roles();
     }
 
+    /** Paginado. Ej: /api/usuarios?page=0&size=10&sort=username,asc&q=ana&rol=USUARIO&activo=true */
     @GetMapping("/usuarios")
-    public List<UsuarioResponse> listar() {
-        return usuarioService.listar();
+    public PaginaResponse<UsuarioResponse> listar(@RequestParam(required = false) String q,
+                                                  @RequestParam(required = false) String rol,
+                                                  @RequestParam(required = false) Boolean activo,
+                                                  @PageableDefault(size = 10, sort = "id") Pageable pageable) {
+        return usuarioService.listar(q, rol, activo, pageable);
     }
 
     @GetMapping("/usuarios/{id}")

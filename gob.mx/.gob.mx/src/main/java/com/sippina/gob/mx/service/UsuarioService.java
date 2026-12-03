@@ -1,5 +1,6 @@
 package com.sippina.gob.mx.service;
 
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.UsuarioCrearRequest;
 import com.sippina.gob.mx.dto.UsuarioEditarRequest;
 import com.sippina.gob.mx.dto.UsuarioResponse;
@@ -10,12 +11,18 @@ import com.sippina.gob.mx.model.Usuario;
 import com.sippina.gob.mx.repository.RolRepository;
 import com.sippina.gob.mx.repository.SecretariaRepository;
 import com.sippina.gob.mx.repository.UsuarioRepository;
+import com.sippina.gob.mx.util.Paginacion;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Reglas:
@@ -28,6 +35,8 @@ import java.util.List;
 public class UsuarioService {
 
     private static final String ROL_USUARIO = "USUARIO";
+    private static final Set<String> ORDEN_PERMITIDO = Set.of(
+            "id", "username", "correo", "activo", "fechaCreacion", "ultimoAcceso", "rol.nombre", "secretaria.nombre");
 
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
@@ -47,12 +56,28 @@ public class UsuarioService {
         this.auditoriaService = auditoriaService;
     }
 
+    /** Filtros opcionales: q (usuario o correo), rol (USUARIO, ADMINISTRADOR...), activo (true/false). */
     @Transactional(readOnly = true)
-    public List<UsuarioResponse> listar() {
-        return usuarioRepository.findAll().stream()
-                .sorted(Comparator.comparing(Usuario::getId))
-                .map(this::aRespuesta)
-                .toList();
+    public PaginaResponse<UsuarioResponse> listar(String texto, String rol, Boolean activo, Pageable pageable) {
+        Specification<Usuario> filtro = (root, query, cb) -> {
+            List<Predicate> condiciones = new ArrayList<>();
+            if (Paginacion.tieneTexto(texto)) {
+                String patron = Paginacion.patronContiene(texto);
+                condiciones.add(cb.or(
+                        cb.like(cb.lower(root.get("username")), patron, '\\'),
+                        cb.like(cb.lower(root.get("correo")), patron, '\\')));
+            }
+            if (Paginacion.tieneTexto(rol)) {
+                condiciones.add(cb.equal(root.get("rol").get("nombre"), rol.trim().toUpperCase(Locale.ROOT)));
+            }
+            if (activo != null) {
+                condiciones.add(cb.equal(root.get("activo"), activo));
+            }
+            return cb.and(condiciones.toArray(new Predicate[0]));
+        };
+        return PaginaResponse.de(
+                usuarioRepository.findAll(filtro, Paginacion.validar(pageable, ORDEN_PERMITIDO)),
+                this::aRespuesta);
     }
 
     @Transactional(readOnly = true)

@@ -1,19 +1,22 @@
 package com.sippina.gob.mx.service;
 
 import com.sippina.gob.mx.dto.DetalleSeguimientoResponse;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.RegistroProespinnaResponse;
 import com.sippina.gob.mx.dto.ResumenSeguimientoResponse;
 import com.sippina.gob.mx.exception.NegocioException;
 import com.sippina.gob.mx.model.EstatusRegistro;
 import com.sippina.gob.mx.model.RegistroProespinna;
 import com.sippina.gob.mx.model.Usuario;
+import com.sippina.gob.mx.repository.RegistroProespinnaFiltros;
 import com.sippina.gob.mx.repository.RegistroProespinnaRepository;
 import com.sippina.gob.mx.repository.UsuarioRepository;
+import com.sippina.gob.mx.util.Paginacion;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Revisión de los registros enviados por las secretarías.
@@ -41,16 +44,15 @@ public class SeguimientoService {
         this.auditoriaService = auditoriaService;
     }
 
-    /** Bandeja: todo lo enviado por las secretarías (nunca borradores), con filtros opcionales. */
+    /** Bandeja paginada: todo lo enviado por las secretarías (nunca borradores), con filtros opcionales. */
     @Transactional(readOnly = true)
-    public List<RegistroProespinnaResponse> bandeja(Long periodoId, Long secretariaId, String estatus) {
-        EstatusRegistro filtroEstatus = estatusValido(estatus);
-        return registroRepository.findByEstatusNotOrderByFechaEnvioDesc(EstatusRegistro.BORRADOR).stream()
-                .filter(r -> periodoId == null || r.getPeriodo().getId().equals(periodoId))
-                .filter(r -> secretariaId == null || r.getSecretaria().getId().equals(secretariaId))
-                .filter(r -> filtroEstatus == null || r.getEstatus() == filtroEstatus)
-                .map(registroService::aRespuesta)
-                .toList();
+    public PaginaResponse<RegistroProespinnaResponse> bandeja(Long periodoId, Long secretariaId, String estatus,
+                                                              String texto, Pageable pageable) {
+        var filtro = RegistroProespinnaFiltros.de(secretariaId, periodoId,
+                RegistroProespinnaFiltros.estatus(estatus), true, texto);
+        return PaginaResponse.de(
+                registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroProespinnaFiltros.ORDEN_PERMITIDO)),
+                registroService::aRespuesta);
     }
 
     @Transactional(readOnly = true)
@@ -106,17 +108,6 @@ public class SeguimientoService {
         return registroRepository.findById(id)
                 .filter(r -> r.getEstatus() != EstatusRegistro.BORRADOR)
                 .orElseThrow(() -> NegocioException.noEncontrado("El registro no existe"));
-    }
-
-    private static EstatusRegistro estatusValido(String estatus) {
-        if (estatus == null || estatus.isBlank()) {
-            return null;
-        }
-        try {
-            return EstatusRegistro.valueOf(estatus.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw NegocioException.invalido("Estatus no válido: " + estatus);
-        }
     }
 
     private static long contar(List<RegistroProespinna> lista, EstatusRegistro estatus) {

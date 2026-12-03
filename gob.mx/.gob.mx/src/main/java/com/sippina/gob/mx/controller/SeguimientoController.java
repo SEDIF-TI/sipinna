@@ -2,15 +2,18 @@ package com.sippina.gob.mx.controller;
 
 import com.sippina.gob.mx.dto.DecisionRequest;
 import com.sippina.gob.mx.dto.DetalleSeguimientoResponse;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.RegistroProespinnaResponse;
 import com.sippina.gob.mx.dto.ResumenSeguimientoResponse;
 import com.sippina.gob.mx.service.SeguimientoService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 /** Bandeja de revisión del administrador y del superadmin. */
 @RestController
@@ -24,12 +27,18 @@ public class SeguimientoController {
         this.seguimientoService = seguimientoService;
     }
 
-    /** Filtros opcionales: ?periodoId=1&secretariaId=2&estatus=ENVIADO */
+    /**
+     * Bandeja paginada. Filtros opcionales: ?periodoId=1&secretariaId=2&estatus=ENVIADO&q=texto
+     * Paginación: ?page=0&size=10&sort=fechaEnvio,desc
+     */
     @GetMapping("/registros")
-    public List<RegistroProespinnaResponse> bandeja(@RequestParam(required = false) Long periodoId,
-                                                    @RequestParam(required = false) Long secretariaId,
-                                                    @RequestParam(required = false) String estatus) {
-        return seguimientoService.bandeja(periodoId, secretariaId, estatus);
+    public PaginaResponse<RegistroProespinnaResponse> bandeja(
+            @RequestParam(required = false) Long periodoId,
+            @RequestParam(required = false) Long secretariaId,
+            @RequestParam(required = false) String estatus,
+            @RequestParam(required = false) String q,
+            @PageableDefault(size = 10, sort = "fechaEnvio", direction = Sort.Direction.DESC) Pageable pageable) {
+        return seguimientoService.bandeja(periodoId, secretariaId, estatus, q, pageable);
     }
 
     @GetMapping("/registros/{id}")
