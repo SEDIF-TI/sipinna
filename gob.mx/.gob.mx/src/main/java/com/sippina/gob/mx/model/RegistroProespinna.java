@@ -32,11 +32,37 @@ public class RegistroProespinna {
     @JoinColumn(name = "estrategia_id", nullable = false)
     private Estrategia estrategia;
 
+    /** Texto legible de las dependencias asociadas (se arma solo; lo usan pantallas y reportes). */
     @Column(name = "dependencia_asociada", length = 255)
     private String dependenciaAsociada;
 
+    /** Dependencias del catálogo que colaboraron (distintas a la responsable). */
+    @ManyToMany
+    @JoinTable(name = "registro_proespinna_asociada",
+            joinColumns = @JoinColumn(name = "registro_id"),
+            inverseJoinColumns = @JoinColumn(name = "secretaria_id"))
+    private Set<Secretaria> asociadas = new HashSet<>();
+
+    /** Organizaciones, empresas o municipios que no están en el catálogo ("Otros"). */
+    @Column(name = "otras_asociadas", length = 255)
+    private String otrasAsociadas;
+
+    /** Acción puntual oficial elegida del catálogo. Nulo solo en registros anteriores al catálogo. */
+    @ManyToOne
+    @JoinColumn(name = "accion_puntual_id")
+    private AccionPuntual accionPuntualCatalogo;
+
+    /** Copia "clave + texto" de la acción al momento de guardar. */
     @Column(name = "accion_puntual", nullable = false, columnDefinition = "TEXT")
     private String accionPuntual;
+
+    /** Jornadas, talleres, campañas, cursos, pláticas o foros realizados en el mes reportado. */
+    @Column(name = "numero_actividades", nullable = false, columnDefinition = "integer default 1")
+    private int numeroActividades = 1;
+
+    /** Mes que se reporta (1 a 12); debe caer dentro del trimestre del periodo. */
+    @Column(name = "mes_reportado")
+    private Integer mesReportado;
 
     @Column(name = "nombre_actividad", nullable = false, length = 255)
     private String nombreActividad;

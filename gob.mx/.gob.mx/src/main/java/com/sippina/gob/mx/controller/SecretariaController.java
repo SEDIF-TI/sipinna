@@ -1,16 +1,17 @@
 package com.sippina.gob.mx.controller;
 
 import com.sippina.gob.mx.dto.EstadoRequest;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.SecretariaRequest;
 import com.sippina.gob.mx.dto.SecretariaResponse;
 import com.sippina.gob.mx.service.SecretariaService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/secretarias")
@@ -23,9 +24,12 @@ public class SecretariaController {
         this.secretariaService = secretariaService;
     }
 
+    /** Paginado. Ej: /api/secretarias?page=0&size=10&sort=nombre,asc&q=salud&activo=true */
     @GetMapping
-    public List<SecretariaResponse> listar() {
-        return secretariaService.listar();
+    public PaginaResponse<SecretariaResponse> listar(@RequestParam(required = false) String q,
+                                                     @RequestParam(required = false) Boolean activo,
+                                                     @PageableDefault(size = 10, sort = "nombre") Pageable pageable) {
+        return secretariaService.listar(q, activo, pageable);
     }
 
     @PostMapping

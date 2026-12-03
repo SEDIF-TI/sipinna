@@ -3,14 +3,20 @@ package com.sippina.gob.mx.service;
 import com.sippina.gob.mx.dto.BeneficiariosDto;
 import com.sippina.gob.mx.dto.HistorialItem;
 import com.sippina.gob.mx.dto.ItemCatalogo;
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.RegistroProespinnaRequest;
 import com.sippina.gob.mx.dto.RegistroProespinnaResponse;
 import com.sippina.gob.mx.exception.NegocioException;
 import com.sippina.gob.mx.model.*;
+import com.sippina.gob.mx.repository.AccionPuntualRepository;
 import com.sippina.gob.mx.repository.EstrategiaRepository;
 import com.sippina.gob.mx.repository.MunicipioRepository;
+import com.sippina.gob.mx.repository.RegistroProespinnaFiltros;
 import com.sippina.gob.mx.repository.RegistroProespinnaRepository;
+import com.sippina.gob.mx.repository.SecretariaRepository;
 import com.sippina.gob.mx.repository.UsuarioRepository;
+import com.sippina.gob.mx.util.Paginacion;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Objects;
 
 /**
@@ -36,6 +43,8 @@ public class RegistroProespinnaService {
     private final PeriodoService periodoService;
     private final AuditoriaService auditoriaService;
     private final HistorialRegistroService historialService;
+    private final AccionPuntualRepository accionPuntualRepository;
+    private final SecretariaRepository secretariaRepository;
 
     public RegistroProespinnaService(RegistroProespinnaRepository registroRepository,
                                      UsuarioRepository usuarioRepository,
@@ -43,7 +52,9 @@ public class RegistroProespinnaService {
                                      MunicipioRepository municipioRepository,
                                      PeriodoService periodoService,
                                      AuditoriaService auditoriaService,
-                                     HistorialRegistroService historialService) {
+                                     HistorialRegistroService historialService,
+                                     AccionPuntualRepository accionPuntualRepository,
+                                     SecretariaRepository secretariaRepository) {
         this.registroRepository = registroRepository;
         this.usuarioRepository = usuarioRepository;
         this.estrategiaRepository = estrategiaRepository;
@@ -51,14 +62,20 @@ public class RegistroProespinnaService {
         this.periodoService = periodoService;
         this.auditoriaService = auditoriaService;
         this.historialService = historialService;
+        this.accionPuntualRepository = accionPuntualRepository;
+        this.secretariaRepository = secretariaRepository;
     }
 
     @Transactional(readOnly = true)
-    public List<RegistroProespinnaResponse> misRegistros(String username) {
+    public PaginaResponse<RegistroProespinnaResponse> misRegistros(String username, Long periodoId, String estatus,
+                                                                   String texto, Pageable pageable) {
         Secretaria secretaria = secretariaDe(usuario(username));
-        return registroRepository.findBySecretariaIdOrderByFechaCreacionDesc(secretaria.getId()).stream()
-                .map(this::aRespuesta)
-                .toList();
+        // La secretaría sale del token, nunca de la URL: así nadie ve registros de otra dependencia
+        var filtro = RegistroProespinnaFiltros.de(secretaria.getId(), periodoId,
+                RegistroProespinnaFiltros.estatus(estatus), false, texto);
+        return PaginaResponse.de(
+                registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroProespinnaFiltros.ORDEN_PERMITIDO)),
+                this::aRespuesta);
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +159,14 @@ public class RegistroProespinnaService {
         Estrategia estrategia = estrategiaRepository.findById(d.estrategiaId())
                 .filter(e -> PROGRAMA.equals(e.getPrograma()) && e.isActivo())
                 .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
+        AccionPuntual accion = accionPuntualRepository.findById(d.accionPuntualId())
+                .filter(AccionPuntual::isActivo)
+                .orElseThrow(() -> NegocioException.invalido("La acción puntual no existe"));
+        if (!accion.getEstrategia().getId().equals(estrategia.getId())) {
+            throw NegocioException.invalido("La acción puntual " + accion.getClave()
+                    + " no pertenece a la estrategia " + estrategia.getClave());
+        }
+        validarMesEnTrimestre(d.mesReportado(), periodo);
         if (d.fechaConclusion().isBefore(d.fechaInicio())) {
             throw NegocioException.invalido("La fecha de conclusión no puede ser anterior a la de inicio");
         }
@@ -161,8 +186,11 @@ public class RegistroProespinnaService {
 
         r.setPeriodo(periodo);
         r.setEstrategia(estrategia);
-        r.setDependenciaAsociada(vacioANull(d.dependenciaAsociada()));
-        r.setAccionPuntual(d.accionPuntual().trim());
+        aplicarAsociadas(r, d);
+        r.setAccionPuntualCatalogo(accion);
+        r.setAccionPuntual(accion.getClave() + " " + accion.getDescripcion());
+        r.setMesReportado(d.mesReportado());
+        r.setNumeroActividades(d.numeroActividades());
         r.setNombreActividad(d.nombreActividad().trim());
         r.setDescripcion(d.descripcion().trim());
         r.setCobertura(cobertura);
@@ -186,6 +214,35 @@ public class RegistroProespinnaService {
         r.setTotalNna(e.total());
 
         r.setComentarios(vacioANull(d.comentarios()));
+    }
+
+    /** El mes debe caer dentro del trimestre: T1 = 1-3, T2 = 4-6, T3 = 7-9, T4 = 10-12. */
+    private static void validarMesEnTrimestre(int mes, PeriodoCaptura periodo) {
+        int primero = (periodo.getTrimestre() - 1) * 3 + 1;
+        if (mes < primero || mes > primero + 2) {
+            throw NegocioException.invalido("El mes reportado no pertenece al " + PeriodoService.etiqueta(periodo));
+        }
+    }
+
+    /** Asociadas del catálogo (distintas a la responsable) + "Otros" en texto libre. */
+    private void aplicarAsociadas(RegistroProespinna r, RegistroProespinnaRequest d) {
+        List<Long> ids = d.asociadaIds() == null ? List.of() : d.asociadaIds().stream().distinct().toList();
+        List<Secretaria> encontradas = secretariaRepository.findAllById(ids);
+        if (encontradas.size() != ids.size()) {
+            throw NegocioException.invalido("Alguna de las dependencias asociadas no existe");
+        }
+        if (encontradas.stream().anyMatch(s -> s.getId().equals(r.getSecretaria().getId()))) {
+            throw NegocioException.invalido("La dependencia asociada debe ser distinta a la responsable");
+        }
+        r.getAsociadas().clear();
+        r.getAsociadas().addAll(encontradas);
+        r.setOtrasAsociadas(vacioANull(d.otrasAsociadas()));
+
+        List<String> nombres = new ArrayList<>(encontradas.stream()
+                .sorted(Comparator.comparing(Secretaria::getNombre)).map(Secretaria::getNombre).toList());
+        if (r.getOtrasAsociadas() != null) nombres.add(r.getOtrasAsociadas());
+        String texto = nombres.isEmpty() ? null : String.join("; ", nombres);
+        r.setDependenciaAsociada(texto != null && texto.length() > 255 ? texto.substring(0, 252) + "..." : texto);
     }
 
     private void exigirEditable(RegistroProespinna r) {
@@ -221,6 +278,11 @@ public class RegistroProespinnaService {
     /** También lo usa SeguimientoService para no repetir el mapeo. */
     RegistroProespinnaResponse aRespuesta(RegistroProespinna r) {
         BeneficiariosProespinna b = r.getBeneficiarios();
+        Objetivo objetivo = r.getEstrategia().getObjetivo();
+        List<ItemCatalogo> asociadas = r.getAsociadas().stream()
+                .sorted(Comparator.comparing(Secretaria::getNombre))
+                .map(s -> new ItemCatalogo(s.getId(), s.getSiglas(), s.getNombre()))
+                .toList();
         List<ItemCatalogo> municipios = r.getMunicipios().stream()
                 .sorted(Comparator.comparing(Municipio::getNombre))
                 .map(m -> new ItemCatalogo(m.getId(), m.getClave(), m.getNombre()))
@@ -230,11 +292,17 @@ public class RegistroProespinnaService {
                 r.getEstatus().name(),
                 new ItemCatalogo(r.getSecretaria().getId(), r.getSecretaria().getSiglas(), r.getSecretaria().getNombre()),
                 PeriodoService.aRespuesta(r.getPeriodo()),
+                r.getMesReportado(),
+                objetivo == null ? null : new ItemCatalogo(objetivo.getId(), objetivo.getClave(), objetivo.getNombre()),
                 new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getDescripcion()),
-                r.getDependenciaAsociada(),
+                r.getAccionPuntualCatalogo() == null ? null : r.getAccionPuntualCatalogo().getId(),
                 r.getAccionPuntual(),
+                r.getDependenciaAsociada(),
+                asociadas,
+                r.getOtrasAsociadas(),
                 r.getNombreActividad(),
                 r.getDescripcion(),
+                r.getNumeroActividades(),
                 r.getCobertura().name(),
                 municipios,
                 r.getFechaInicio(),

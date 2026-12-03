@@ -1,46 +1,71 @@
 package com.sippina.gob.mx.service;
 
+import com.sippina.gob.mx.dto.PaginaResponse;
 import com.sippina.gob.mx.dto.SecretariaRequest;
 import com.sippina.gob.mx.dto.SecretariaResponse;
 import com.sippina.gob.mx.exception.NegocioException;
 import com.sippina.gob.mx.model.Secretaria;
 import com.sippina.gob.mx.model.Usuario;
+import com.sippina.gob.mx.repository.SecretariaBusquedaRepository;
 import com.sippina.gob.mx.repository.SecretariaRepository;
 import com.sippina.gob.mx.repository.UsuarioRepository;
+import com.sippina.gob.mx.util.Paginacion;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 public class SecretariaService {
 
+    private static final Set<String> ORDEN_PERMITIDO = Set.of("id", "nombre", "siglas", "activo");
+
     private final SecretariaRepository secretariaRepository;
+    private final SecretariaBusquedaRepository busquedaRepository;
     private final UsuarioRepository usuarioRepository;
     private final AuditoriaService auditoriaService;
 
     public SecretariaService(SecretariaRepository secretariaRepository,
+                             SecretariaBusquedaRepository busquedaRepository,
                              UsuarioRepository usuarioRepository,
                              AuditoriaService auditoriaService) {
         this.secretariaRepository = secretariaRepository;
+        this.busquedaRepository = busquedaRepository;
         this.usuarioRepository = usuarioRepository;
         this.auditoriaService = auditoriaService;
     }
 
+    /** Paginado. Filtros opcionales: q (nombre o siglas), activo (true/false). */
     @Transactional(readOnly = true)
-    public List<SecretariaResponse> listar() {
+    public PaginaResponse<SecretariaResponse> listar(String texto, Boolean activo, Pageable pageable) {
         // Mapa secretariaId -> username para saber cuáles ya están ocupadas
         Map<Long, String> asignadas = usuarioRepository.findAll().stream()
                 .filter(u -> u.getSecretaria() != null)
                 .collect(Collectors.toMap(u -> u.getSecretaria().getId(), Usuario::getUsername, (a, b) -> a));
 
-        return secretariaRepository.findAll().stream()
-                .sorted(Comparator.comparing(Secretaria::getNombre, String.CASE_INSENSITIVE_ORDER))
-                .map(s -> aRespuesta(s, asignadas.get(s.getId())))
-                .toList();
+        Specification<Secretaria> filtro = (root, query, cb) -> {
+            List<Predicate> condiciones = new ArrayList<>();
+            if (Paginacion.tieneTexto(texto)) {
+                String patron = Paginacion.patronContiene(texto);
+                condiciones.add(cb.or(
+                        cb.like(cb.lower(root.get("nombre")), patron, '\\'),
+                        cb.like(cb.lower(root.get("siglas")), patron, '\\')));
+            }
+            if (activo != null) {
+                condiciones.add(cb.equal(root.get("activo"), activo));
+            }
+            return cb.and(condiciones.toArray(new Predicate[0]));
+        };
+        return PaginaResponse.de(
+                busquedaRepository.findAll(filtro, Paginacion.validar(pageable, ORDEN_PERMITIDO)),
+                s -> aRespuesta(s, asignadas.get(s.getId())));
     }
 
     @Transactional

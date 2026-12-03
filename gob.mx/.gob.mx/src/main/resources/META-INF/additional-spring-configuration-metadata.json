@@ -1,0 +1,31 @@
+{
+  "properties": [
+    {
+      "name": "jwt.secret",
+      "type": "java.lang.String",
+      "description": "Clave secreta en Base64 para firmar los tokens JWT. Viene del .env (JWT_SECRET)."
+    },
+    {
+      "name": "jwt.expiration-minutes",
+      "type": "java.lang.Long",
+      "description": "Minutos de vida del token.",
+      "defaultValue": 60
+    },
+    {
+      "name": "cors.allowed-origins",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Orígenes del frontend permitidos por CORS, separados por coma."
+    },
+    {
+      "name": "app.frontend-url",
+      "type": "java.lang.String",
+      "description": "URL del frontend; se usa en el enlace de recuperación de contraseña."
+    },
+    {
+      "name": "app.recuperacion.minutos",
+      "type": "java.lang.Integer",
+      "description": "Minutos de validez del enlace de recuperación.",
+      "defaultValue": 15
+    }
+  ]
+}

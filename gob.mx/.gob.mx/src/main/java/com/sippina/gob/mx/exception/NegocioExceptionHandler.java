@@ -3,9 +3,11 @@ package com.sippina.gob.mx.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -22,13 +24,25 @@ public class NegocioExceptionHandler {
 
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<Map<String, Object>> manejar(NegocioException ex, HttpServletRequest request) {
+        return responder(ex.getStatus(), ex.getMessage(), request);
+    }
+
+    /** 400 cuando un parámetro de la URL no tiene el tipo esperado (ej. ?periodoId=abc o ?desde=ayer). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> parametroInvalido(MethodArgumentTypeMismatchException ex,
+                                                                  HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST,
+                "El parámetro '" + ex.getName() + "' tiene un valor no válido: " + ex.getValue(), request);
+    }
+
+    private ResponseEntity<Map<String, Object>> responder(HttpStatus status, String mensaje, HttpServletRequest request) {
         Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("status", ex.getStatus().value());
-        cuerpo.put("error", ex.getStatus().getReasonPhrase());
-        cuerpo.put("mensaje", ex.getMessage());
+        cuerpo.put("status", status.value());
+        cuerpo.put("error", status.getReasonPhrase());
+        cuerpo.put("mensaje", mensaje);
         cuerpo.put("ruta", request.getRequestURI());
         cuerpo.put("fecha", LocalDateTime.now());
         cuerpo.put("detalles", null);
-        return ResponseEntity.status(ex.getStatus()).body(cuerpo);
+        return ResponseEntity.status(status).body(cuerpo);
     }
 }
