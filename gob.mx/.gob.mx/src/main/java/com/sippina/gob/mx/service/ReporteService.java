@@ -4,6 +4,7 @@ import com.sippina.gob.mx.dto.ReporteProespinnaResponse;
 import com.sippina.gob.mx.dto.ReporteProespinnaResponse.*;
 import com.sippina.gob.mx.exception.NegocioException;
 import com.sippina.gob.mx.model.EstatusRegistro;
+import com.sippina.gob.mx.model.RegistroProespinna;
 import com.sippina.gob.mx.model.Secretaria;
 import com.sippina.gob.mx.model.Usuario;
 import com.sippina.gob.mx.repository.SecretariaRepository;
@@ -50,24 +51,12 @@ public class ReporteService {
     @Transactional(readOnly = true)
     public ReporteProespinnaResponse proespinna(String username, boolean global, String alcance,
                                                 Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {
-        String alcanceNormalizado = alcance == null ? "aprobados" : alcance.trim().toLowerCase(Locale.ROOT);
-        List<EstatusRegistro> estatus = switch (alcanceNormalizado) {
-            case "aprobados" -> SOLO_APROBADOS;
-            case "enviados" -> TODOS_LOS_ENVIADOS;
-            default -> throw NegocioException.invalido("Alcance no válido: usa 'aprobados' o 'enviados'");
-        };
-        if (trimestre != null && (trimestre < 1 || trimestre > 4)) {
-            throw NegocioException.invalido("El trimestre debe ser de 1 a 4");
-        }
-        if (!global) {
-            secretariaId = secretariaPropia(username).getId();
-        }
-
-        Filtro f = new Filtro(estatus, anio, trimestre, secretariaId, objetivoId);
-        Filtro sinEstatus = new Filtro(null, anio, trimestre, secretariaId, objetivoId);
+        Filtro f = filtro(username, global, alcance, anio, trimestre, secretariaId, objetivoId);
+        Filtro sinEstatus = f.sinEstatus();
+        secretariaId = f.secretariaId();
 
         return new ReporteProespinnaResponse(
-                new Filtros(alcanceNormalizado, anio, trimestre, secretariaId, objetivoId),
+                new Filtros(f.alcance(), anio, trimestre, secretariaId, objetivoId),
                 resumen(f, secretariaId, objetivoId),
                 poblacion(f),
                 porObjetivo(f, objetivoId),
@@ -80,6 +69,34 @@ public class ReporteService {
                 contar("select count(r) from RegistroProespinna r", f,
                         " and r.otrasAsociadas is not null and r.otrasAsociadas <> ''"),
                 porCobertura(f));
+    }
+
+    /**
+     * Los registros completos que entran en el reporte, con los MISMOS filtros que las gráficas
+     * (así el Excel y la pantalla siempre cuadran). Ordenados como se lee el formato oficial.
+     */
+    @Transactional(readOnly = true)
+    public List<RegistroProespinna> registros(String username, boolean global, String alcance,
+                                              Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {
+        Filtro f = filtro(username, global, alcance, anio, trimestre, secretariaId, objetivoId);
+        return f.lista(em, "select r from RegistroProespinna r",
+                " order by r.secretaria.nombre, r.estrategia.id, r.fechaInicio, r.id", RegistroProespinna.class);
+    }
+
+    /** Valida los parámetros y arma el filtro. A quien no tiene VER_REPORTES se le fija su secretaría. */
+    private Filtro filtro(String username, boolean global, String alcance,
+                          Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {
+        String alcanceNormalizado = alcance == null ? "aprobados" : alcance.trim().toLowerCase(Locale.ROOT);
+        List<EstatusRegistro> estatus = switch (alcanceNormalizado) {
+            case "aprobados" -> SOLO_APROBADOS;
+            case "enviados" -> TODOS_LOS_ENVIADOS;
+            default -> throw NegocioException.invalido("Alcance no válido: usa 'aprobados' o 'enviados'");
+        };
+        if (trimestre != null && (trimestre < 1 || trimestre > 4)) {
+            throw NegocioException.invalido("El trimestre debe ser de 1 a 4");
+        }
+        Long secretaria = global ? secretariaId : secretariaPropia(username).getId();
+        return new Filtro(alcanceNormalizado, estatus, anio, trimestre, secretaria, objetivoId);
     }
 
     // ---------- cada gráfica ----------
@@ -234,7 +251,13 @@ public class ReporteService {
      * El WHERE común a todas las gráficas. Solo se agrega cada condición si el filtro viene;
      * los valores van como parámetros (:anio), nunca pegados al texto: así no hay inyección SQL.
      */
-    private record Filtro(List<EstatusRegistro> estatus, Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {
+    private record Filtro(String alcance, List<EstatusRegistro> estatus, Integer anio, Integer trimestre,
+                          Long secretariaId, Long objetivoId) {
+
+        /** Mismo filtro sin condición de estatus (para el avance de entrega). */
+        Filtro sinEstatus() {
+            return new Filtro(alcance, null, anio, trimestre, secretariaId, objetivoId);
+        }
 
         String where() {
             StringBuilder w = new StringBuilder(" where 1 = 1");
