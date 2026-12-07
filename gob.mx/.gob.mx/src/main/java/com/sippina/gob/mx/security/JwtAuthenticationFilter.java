@@ -1,6 +1,7 @@
 package com.sippina.gob.mx.security;
 
 import com.sippina.gob.mx.repository.TokenRevocadoRepository;
+import com.sippina.gob.mx.repository.UsuarioRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Component
 @RequiredArgsConstructor
@@ -29,6 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
     private final TokenRevocadoRepository tokenRevocadoRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -56,6 +60,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             String username = claims.getSubject();
 
+            // 3b. ¿El token se emitió ANTES del último cambio de contraseña? Ya no sirve
+            if (username != null && emitidoAntesDelCambio(claims, username)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 // 4. Datos ACTUALES de la base: rol, permisos y si sigue activo
                 UserDetails usuario = userDetailsService.loadUserByUsername(username);
@@ -75,5 +85,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // 6. Continúa hacia el controller (o hacia el 401, si no quedó autenticado)
         filterChain.doFilter(request, response);
+    }
+
+    private boolean emitidoAntesDelCambio(Claims claims, String username) {
+        LocalDateTime cambio = usuarioRepository.passwordCambiadaEn(username);
+        if (cambio == null || claims.getIssuedAt() == null) {
+            return false;
+        }
+        return claims.getIssuedAt().toInstant().isBefore(cambio.atZone(ZoneId.systemDefault()).toInstant());
     }
 }

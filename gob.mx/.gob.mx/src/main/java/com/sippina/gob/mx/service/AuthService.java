@@ -1,8 +1,10 @@
 package com.sippina.gob.mx.service;
 
+import com.sippina.gob.mx.dto.CambiarPasswordRequest;
 import com.sippina.gob.mx.dto.LoginRequest;
 import com.sippina.gob.mx.dto.LoginResponse;
 import com.sippina.gob.mx.dto.UsuarioActualResponse;
+import com.sippina.gob.mx.exception.NegocioException;
 import com.sippina.gob.mx.model.Permiso;
 import com.sippina.gob.mx.model.TokenRevocado;
 import com.sippina.gob.mx.model.Usuario;
@@ -14,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +34,7 @@ public class AuthService {
     private final TokenRevocadoRepository tokenRevocadoRepository;
     private final JwtService jwtService;
     private final AuditoriaService auditoriaService;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional
     public LoginResponse login(LoginRequest request) {
@@ -53,14 +57,7 @@ public class AuthService {
         auditoriaService.registrar(usuario.getUsername(), "LOGIN_EXITOSO", null);
 
         // 4. Access Token
-        return new LoginResponse(
-                jwtService.generarToken(usuario),
-                "Bearer",
-                jwtService.getExpiracionSegundos(),
-                usuario.getId(),
-                usuario.getUsername(),
-                usuario.getRol().getNombre(),
-                nombresDePermisos(usuario));
+        return respuestaConToken(usuario);
     }
 
     @Transactional(readOnly = true)
@@ -86,6 +83,41 @@ public class AuthService {
             tokenRevocadoRepository.save(new TokenRevocado(claims.getId(), expira));
             auditoriaService.registrar(claims.getSubject(), "LOGOUT", null);
         }
+    }
+
+    /**
+     * Cambio de contraseña con la sesión iniciada.
+     * El usuario sale del token (nunca del body) y debe demostrar que conoce la contraseña actual.
+     * Al terminar, todos los tokens anteriores dejan de servir y se devuelve uno nuevo para seguir dentro.
+     */
+    @Transactional
+    public LoginResponse cambiarPassword(String username, CambiarPasswordRequest datos) {
+        Usuario usuario = usuarioRepository.findByCorreoOrUsername(username, username)
+                .orElseThrow(() -> NegocioException.noEncontrado("Usuario no encontrado"));
+
+        // 400 y no 401: un 401 haría que el frontend cerrara la sesión por un simple error de captura
+        if (!passwordEncoder.matches(datos.passwordActual(), usuario.getPassword())) {
+            auditoriaService.registrar(usuario.getUsername(), "CAMBIO_PASSWORD_FALLIDO", "Contraseña actual incorrecta");
+            throw NegocioException.invalido("La contraseña actual no es correcta");
+        }
+        if (passwordEncoder.matches(datos.nuevaPassword(), usuario.getPassword())) {
+            throw NegocioException.invalido("La nueva contraseña debe ser distinta a la actual");
+        }
+
+        usuario.cambiarPassword(passwordEncoder.encode(datos.nuevaPassword()));
+        auditoriaService.registrar(usuario.getUsername(), "PASSWORD_CAMBIADA", "Se cerraron las demás sesiones");
+        return respuestaConToken(usuario);
+    }
+
+    private LoginResponse respuestaConToken(Usuario usuario) {
+        return new LoginResponse(
+                jwtService.generarToken(usuario),
+                "Bearer",
+                jwtService.getExpiracionSegundos(),
+                usuario.getId(),
+                usuario.getUsername(),
+                usuario.getRol().getNombre(),
+                nombresDePermisos(usuario));
     }
 
     private Set<String> nombresDePermisos(Usuario usuario) {

@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "usuarios")
@@ -41,6 +42,24 @@ public class Usuario {
 
     @Column(name = "ultimo_acceso")
     private LocalDateTime ultimoAcceso;
+
+    /**
+     * Último cambio de contraseña. Todo token emitido ANTES de este momento deja de servir
+     * (así un cambio de contraseña cierra las sesiones abiertas en otros equipos).
+     * Nulo = nunca la ha cambiado.
+     */
+    @Column(name = "password_cambiada_en")
+    private LocalDateTime passwordCambiadaEn;
+
+    /**
+     * Única forma correcta de cambiar la contraseña: guarda el hash nuevo y marca el momento.
+     * Se trunca a segundos porque el "iat" del JWT también va en segundos; así el token nuevo
+     * que se emite en el mismo segundo sigue siendo válido.
+     */
+    public void cambiarPassword(String hashNuevo) {
+        this.password = hashNuevo;
+        this.passwordCambiadaEn = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+    }
 
     @PrePersist
     void alCrear() {
