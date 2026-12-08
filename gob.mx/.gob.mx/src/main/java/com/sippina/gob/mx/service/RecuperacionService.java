@@ -70,7 +70,8 @@ public class RecuperacionService {
                 .orElseThrow(TokenRecuperacionInvalidoException::new);
 
         Usuario usuario = recuperacion.getUsuario();
-        usuario.setPassword(passwordEncoder.encode(nuevaPassword));
+        // También cierra todas las sesiones abiertas: si alguien más conocía la contraseña, ya no entra
+        usuario.cambiarPassword(passwordEncoder.encode(nuevaPassword));
         recuperacion.setUsado(true);
 
         auditoriaService.registrar(usuario.getUsername(), "PASSWORD_RESTABLECIDA", null);
