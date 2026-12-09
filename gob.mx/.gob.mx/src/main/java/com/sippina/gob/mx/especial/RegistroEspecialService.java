@@ -1,0 +1,310 @@
+package com.sippina.gob.mx.especial;
+
+import com.sippina.gob.mx.auditoria.AuditoriaService;
+import com.sippina.gob.mx.catalogo.Municipio;
+import com.sippina.gob.mx.catalogo.MunicipioRepository;
+import com.sippina.gob.mx.comun.Cobertura;
+import com.sippina.gob.mx.comun.EstatusRegistro;
+import com.sippina.gob.mx.comun.HistorialItem;
+import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.NegocioException;
+import com.sippina.gob.mx.comun.PaginaResponse;
+import com.sippina.gob.mx.comun.Paginacion;
+import com.sippina.gob.mx.periodo.PeriodoCaptura;
+import com.sippina.gob.mx.periodo.PeriodoService;
+import com.sippina.gob.mx.proespinna.RegistroProespinnaFiltros;
+import com.sippina.gob.mx.secretaria.Secretaria;
+import com.sippina.gob.mx.secretaria.SecretariaRepository;
+import com.sippina.gob.mx.usuario.Usuario;
+import com.sippina.gob.mx.usuario.UsuarioRepository;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+/**
+ * Captura del formato del Programa Especial NNA.
+ * Mismas reglas que PROESPINNA (periodo abierto, mes dentro del trimestre, catálogo válido,
+ * aislamiento por secretaría), con estrategia → línea de acción, poblaciones y edades de 0 a 17.
+ */
+@Service
+public class RegistroEspecialService {
+
+    static final int EDADES = 18; // 0 a 17 años
+
+    private final RegistroEspecialRepository registroRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final EstrategiaEspecialRepository estrategiaRepository;
+    private final LineaAccionEspecialRepository lineaRepository;
+    private final MunicipioRepository municipioRepository;
+    private final SecretariaRepository secretariaRepository;
+    private final PeriodoService periodoService;
+    private final HistorialEspecialService historialService;
+    private final AuditoriaService auditoriaService;
+
+    public RegistroEspecialService(RegistroEspecialRepository registroRepository,
+                                   UsuarioRepository usuarioRepository,
+                                   EstrategiaEspecialRepository estrategiaRepository,
+                                   LineaAccionEspecialRepository lineaRepository,
+                                   MunicipioRepository municipioRepository,
+                                   SecretariaRepository secretariaRepository,
+                                   PeriodoService periodoService,
+                                   HistorialEspecialService historialService,
+                                   AuditoriaService auditoriaService) {
+        this.registroRepository = registroRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.estrategiaRepository = estrategiaRepository;
+        this.lineaRepository = lineaRepository;
+        this.municipioRepository = municipioRepository;
+        this.secretariaRepository = secretariaRepository;
+        this.periodoService = periodoService;
+        this.historialService = historialService;
+        this.auditoriaService = auditoriaService;
+    }
+
+    @Transactional(readOnly = true)
+    public PaginaResponse<RegistroEspecialResponse> misRegistros(String username, Long periodoId, String estatus,
+                                                                 Long estrategiaId, String texto, Pageable pageable) {
+        Secretaria s = secretariaDe(usuario(username));
+        var filtro = RegistroEspecialFiltros.de(s.getId(), periodoId, RegistroProespinnaFiltros.estatus(estatus),
+                estrategiaId, false, texto);
+        return PaginaResponse.de(
+                registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroEspecialFiltros.ORDEN_PERMITIDO)),
+                this::aRespuesta);
+    }
+
+    @Transactional(readOnly = true)
+    public RegistroEspecialResponse obtener(Long id, String username) {
+        return aRespuesta(buscarPropio(id, usuario(username)));
+    }
+
+    @Transactional(readOnly = true)
+    public List<HistorialItem> historial(Long id, String username) {
+        return historialService.de(buscarPropio(id, usuario(username)).getId());
+    }
+
+    @Transactional
+    public RegistroEspecialResponse crear(RegistroEspecialRequest datos, String username) {
+        Usuario u = usuario(username);
+        RegistroEspecial r = new RegistroEspecial();
+        r.setSecretaria(secretariaDe(u));
+        r.setCreadoPor(u);
+        aplicar(r, datos);
+        r = registroRepository.save(r);
+        historialService.registrar(r, null, EstatusRegistro.BORRADOR, "Registro creado", u);
+        auditoriaService.registrar(username, "REGISTRO_CREADO", "ESPECIAL #" + r.getId());
+        return aRespuesta(r);
+    }
+
+    @Transactional
+    public RegistroEspecialResponse editar(Long id, RegistroEspecialRequest datos, String username) {
+        RegistroEspecial r = buscarPropio(id, usuario(username));
+        exigirEditable(r);
+        aplicar(r, datos);
+        auditoriaService.registrar(username, "REGISTRO_EDITADO", "ESPECIAL #" + r.getId());
+        return aRespuesta(r);
+    }
+
+    @Transactional
+    public void eliminar(Long id, String username) {
+        RegistroEspecial r = buscarPropio(id, usuario(username));
+        if (r.getEstatus() != EstatusRegistro.BORRADOR) {
+            throw NegocioException.invalido("Solo se pueden eliminar registros en borrador");
+        }
+        historialService.borrarDe(r.getId());
+        registroRepository.delete(r); // los beneficiarios por edad se borran solos (@ElementCollection)
+        auditoriaService.registrar(username, "REGISTRO_ELIMINADO", "ESPECIAL #" + id);
+    }
+
+    @Transactional
+    public RegistroEspecialResponse enviar(Long id, String username) {
+        Usuario u = usuario(username);
+        RegistroEspecial r = buscarPropio(id, u);
+        exigirEditable(r);
+        EstatusRegistro anterior = r.getEstatus();
+        if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()) {
+            throw NegocioException.invalido("El periodo de captura está cerrado");
+        }
+        if (r.getTotalNna() == 0) {
+            throw NegocioException.invalido("Registra al menos una niña, niño o adolescente beneficiado antes de enviar");
+        }
+        r.setEstatus(EstatusRegistro.ENVIADO);
+        r.setFechaEnvio(LocalDateTime.now());
+        historialService.registrar(r, anterior, EstatusRegistro.ENVIADO,
+                anterior == EstatusRegistro.OBSERVADO ? "Reenviado con correcciones" : "Enviado a revisión", u);
+        auditoriaService.registrar(username, anterior == EstatusRegistro.OBSERVADO ? "REGISTRO_REENVIADO" : "REGISTRO_ENVIADO",
+                "ESPECIAL #" + r.getId());
+        return aRespuesta(r);
+    }
+
+    // ---------- reglas ----------
+
+    private void aplicar(RegistroEspecial r, RegistroEspecialRequest d) {
+        PeriodoCaptura periodo = periodoService.buscar(d.periodoId());
+        boolean correccionMismoPeriodo = r.getEstatus() == EstatusRegistro.OBSERVADO
+                && r.getPeriodo() != null && Objects.equals(r.getPeriodo().getId(), periodo.getId());
+        if (!periodo.isAbierto() && !correccionMismoPeriodo) {
+            throw NegocioException.invalido("El periodo de captura está cerrado");
+        }
+        EstrategiaEspecial estrategia = estrategiaRepository.findById(d.estrategiaId())
+                .filter(EstrategiaEspecial::isActivo)
+                .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
+        LineaAccionEspecial linea = lineaRepository.findById(d.lineaAccionId())
+                .filter(LineaAccionEspecial::isActivo)
+                .orElseThrow(() -> NegocioException.invalido("La línea de acción no existe"));
+        if (!linea.getEstrategia().getId().equals(estrategia.getId())) {
+            throw NegocioException.invalido("La línea de acción " + linea.getClave()
+                    + " no pertenece a la estrategia " + estrategia.getClave());
+        }
+        int primerMes = (periodo.getTrimestre() - 1) * 3 + 1;
+        if (d.mesReportado() < primerMes || d.mesReportado() > primerMes + 2) {
+            throw NegocioException.invalido("El mes reportado no pertenece al " + PeriodoService.etiqueta(periodo));
+        }
+        if (d.fechaConclusion().isBefore(d.fechaInicio())) {
+            throw NegocioException.invalido("La fecha de conclusión no puede ser anterior a la de inicio");
+        }
+
+        Cobertura cobertura = Cobertura.valueOf(d.cobertura());
+        Set<Municipio> municipios = new HashSet<>();
+        if (cobertura == Cobertura.MUNICIPAL) {
+            List<Long> ids = d.municipioIds() == null ? List.of() : d.municipioIds();
+            if (ids.isEmpty()) {
+                throw NegocioException.invalido("Si la cobertura es municipal, selecciona al menos un municipio");
+            }
+            municipios.addAll(municipioRepository.findAllById(ids));
+            if (municipios.size() != new HashSet<>(ids).size()) {
+                throw NegocioException.invalido("Alguno de los municipios no existe");
+            }
+        }
+
+        r.setPeriodo(periodo);
+        r.setMesReportado(d.mesReportado());
+        r.setEstrategia(estrategia);
+        r.setLineaAccionCatalogo(linea);
+        r.setLineaAccion(linea.getClave() + " " + linea.getDescripcion());
+        aplicarAsociadas(r, d.asociadaIds(), d.otrasAsociadas());
+        r.setNombreActividad(d.nombreActividad().trim());
+        r.setDescripcion(d.descripcion().trim());
+        r.setCobertura(cobertura);
+        r.getMunicipios().clear();
+        r.getMunicipios().addAll(municipios);
+        r.setPoblacionObjetivo(d.poblacionObjetivo().trim());
+        r.setPoblacionPotencial(d.poblacionPotencial());
+        r.setPoblacionAtendida(d.poblacionAtendida());
+        r.setFechaInicio(d.fechaInicio());
+        r.setFechaConclusion(d.fechaConclusion());
+
+        // Solo se guardan las combinaciones sexo-edad con al menos 1 beneficiario
+        r.getBeneficiarios().clear();
+        int total = 0;
+        for (int edad = 0; edad < EDADES; edad++) {
+            total += agregar(r, Sexo.MUJER, edad, d.beneficiarios().mujeres().get(edad));
+            total += agregar(r, Sexo.HOMBRE, edad, d.beneficiarios().hombres().get(edad));
+        }
+        r.setTotalNna(total);
+        r.setComentarios(vacioANull(d.comentarios()));
+    }
+
+    private static int agregar(RegistroEspecial r, Sexo sexo, int edad, int cantidad) {
+        if (cantidad > 0) {
+            r.getBeneficiarios().add(new BeneficiarioEdad(sexo, edad, cantidad));
+        }
+        return cantidad;
+    }
+
+    private void aplicarAsociadas(RegistroEspecial r, List<Long> asociadaIds, String otras) {
+        List<Long> ids = asociadaIds == null ? List.of() : asociadaIds.stream().distinct().toList();
+        List<Secretaria> encontradas = secretariaRepository.findAllById(ids);
+        if (encontradas.size() != ids.size()) {
+            throw NegocioException.invalido("Alguna de las instancias asociadas no existe");
+        }
+        if (encontradas.stream().anyMatch(s -> s.getId().equals(r.getSecretaria().getId()))) {
+            throw NegocioException.invalido("La instancia asociada debe ser distinta a la responsable");
+        }
+        r.getAsociadas().clear();
+        r.getAsociadas().addAll(encontradas);
+        r.setOtrasAsociadas(vacioANull(otras));
+        List<String> nombres = new ArrayList<>(encontradas.stream()
+                .sorted(Comparator.comparing(Secretaria::getNombre)).map(Secretaria::getNombre).toList());
+        if (r.getOtrasAsociadas() != null) nombres.add(r.getOtrasAsociadas());
+        String texto = nombres.isEmpty() ? null : String.join("; ", nombres);
+        r.setDependenciaAsociada(texto != null && texto.length() > 255 ? texto.substring(0, 252) + "..." : texto);
+    }
+
+    private void exigirEditable(RegistroEspecial r) {
+        if (!r.getEstatus().esEditable()) {
+            throw NegocioException.invalido("El registro ya fue enviado y no se puede modificar");
+        }
+    }
+
+    private Usuario usuario(String username) {
+        return usuarioRepository.findByCorreoOrUsername(username, username)
+                .orElseThrow(() -> NegocioException.noEncontrado("Usuario no encontrado"));
+    }
+
+    private Secretaria secretariaDe(Usuario u) {
+        if (u.getSecretaria() == null) {
+            throw NegocioException.invalido("Tu cuenta no tiene una secretaría asignada para capturar");
+        }
+        return u.getSecretaria();
+    }
+
+    private RegistroEspecial buscarPropio(Long id, Usuario u) {
+        Secretaria s = secretariaDe(u);
+        return registroRepository.findById(id)
+                .filter(r -> r.getSecretaria().getId().equals(s.getId()))
+                .orElseThrow(() -> NegocioException.noEncontrado("El registro no existe"));
+    }
+
+    private static String vacioANull(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.trim();
+    }
+
+    /** También lo usa SeguimientoEspecialService. Reconstruye las 2 listas de 18 edades. */
+    RegistroEspecialResponse aRespuesta(RegistroEspecial r) {
+        Integer[] mujeres = new Integer[EDADES];
+        Integer[] hombres = new Integer[EDADES];
+        Arrays.fill(mujeres, 0);
+        Arrays.fill(hombres, 0);
+        for (BeneficiarioEdad b : r.getBeneficiarios()) {
+            (b.getSexo() == Sexo.MUJER ? mujeres : hombres)[b.getEdad()] = b.getCantidad();
+        }
+        int totalMujeres = Arrays.stream(mujeres).mapToInt(Integer::intValue).sum();
+        int totalHombres = Arrays.stream(hombres).mapToInt(Integer::intValue).sum();
+        return new RegistroEspecialResponse(
+                r.getId(),
+                r.getEstatus().name(),
+                new ItemCatalogo(r.getSecretaria().getId(), r.getSecretaria().getSiglas(), r.getSecretaria().getNombre()),
+                PeriodoService.aRespuesta(r.getPeriodo()),
+                r.getMesReportado(),
+                new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getNombre()),
+                r.getLineaAccionCatalogo().getId(),
+                r.getLineaAccion(),
+                r.getDependenciaAsociada(),
+                r.getAsociadas().stream().sorted(Comparator.comparing(Secretaria::getNombre))
+                        .map(s -> new ItemCatalogo(s.getId(), s.getSiglas(), s.getNombre())).toList(),
+                r.getOtrasAsociadas(),
+                r.getNombreActividad(),
+                r.getDescripcion(),
+                r.getCobertura().name(),
+                r.getMunicipios().stream().sorted(Comparator.comparing(Municipio::getNombre))
+                        .map(m -> new ItemCatalogo(m.getId(), m.getClave(), m.getNombre())).toList(),
+                r.getPoblacionObjetivo(),
+                r.getPoblacionPotencial(),
+                r.getPoblacionAtendida(),
+                r.getFechaInicio(),
+                r.getFechaConclusion(),
+                new BeneficiariosEdadDto(List.of(mujeres), List.of(hombres)),
+                totalMujeres,
+                totalHombres,
+                r.getTotalNna(),
+                r.getComentarios(),
+                r.getCreadoPor().getUsername(),
+                r.getFechaCreacion(),
+                r.getFechaActualizacion(),
+                r.getFechaEnvio(),
+                historialService.ultimaObservacion(r));
+    }
+}
