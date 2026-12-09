@@ -4,11 +4,10 @@ import com.sippina.gob.mx.catalogo.Municipio;
 import com.sippina.gob.mx.comun.Cobertura;
 import com.sippina.gob.mx.proespinna.BeneficiariosProespinna;
 import com.sippina.gob.mx.proespinna.RegistroProespinna;
-import org.apache.poi.ss.usermodel.*;
+import com.sippina.gob.mx.reporte.ExcelComun.Estilos;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xssf.usermodel.XSSFCellStyle;
-import org.apache.poi.xssf.usermodel.XSSFColor;
-import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +20,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import static com.sippina.gob.mx.reporte.ExcelComun.*;
+
 /**
  * Exporta los registros PROESPINNA con el MISMO acomodo del Excel oficial
  * "Seguimiento PROESPINNA 2026" (columnas A a W), más 3 columnas de control (X a Z).
@@ -30,17 +31,10 @@ import java.util.stream.Collectors;
  *  2. Totales por dependencia: acciones, actividades y NNA por secretaría.
  *  3. Filtros: qué se exportó, cuándo y quién (para que el archivo se explique solo).
  *
- * Nota de seguridad: los textos se escriben con setCellValue(String), así Excel los guarda
- * como texto y nunca como fórmula, aunque el capturista escriba "=algo".
+ * Estilos, celdas e impresión vienen de ExcelComun (compartido con el Excel del Programa Especial).
  */
 @Service
 public class ExcelProespinnaService {
-
-    private static final String[] MESES = {"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
-            "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"};
-    private static final byte[] GUINDA = {(byte) 0x8B, (byte) 0x1E, (byte) 0x3F};
-    private static final byte[] ROSA_CLARO = {(byte) 0xF6, (byte) 0xE3, (byte) 0xE8};
-    private static final byte[] GRIS = {(byte) 0xE4, (byte) 0xE4, (byte) 0xEA};
 
     private final ReporteService reporteService;
 
@@ -92,10 +86,7 @@ public class ExcelProespinnaService {
                 {"8", "COBERTURA ESTATAL o MUNICIPAL (si es municipal, listado de municipios atendidos)"},
                 {"21", "Total de NNA"}, {"22", "Comentarios"}};
         for (String[] c : simples) {
-            int col = Integer.parseInt(c[0]);
-            celda(fila2, col, c[1], e.encabezado);
-            celda(fila3, col, "", e.encabezado);
-            hoja.addMergedRegion(new CellRangeAddress(1, 2, col, col));
+            simple(hoja, fila2, fila3, e.encabezado, Integer.parseInt(c[0]), c[1]);
         }
         // Grupos con subtítulos en la fila 3
         grupo(hoja, fila2, fila3, e.encabezado, 9, "Periodo", "Fecha de Inicio", "Fecha de Conclusión");
@@ -106,9 +97,7 @@ public class ExcelProespinnaService {
         // Columnas de control del sistema (no están en el formato oficial)
         String[] control = {"Mes reportado", "Estatus", "Folio SIPINNA"};
         for (int i = 0; i < control.length; i++) {
-            celda(fila2, 23 + i, control[i], e.encabezadoControl);
-            celda(fila3, 23 + i, "", e.encabezadoControl);
-            hoja.addMergedRegion(new CellRangeAddress(1, 2, 23 + i, 23 + i));
+            simple(hoja, fila2, fila3, e.encabezadoControl, 23 + i, control[i]);
         }
 
         int r = 3;
@@ -138,7 +127,7 @@ public class ExcelProespinnaService {
             formula(fila, 21, "SUM(L" + excel + ":U" + excel + ")", e.total);
             celda(fila, 22, reg.getComentarios() == null || reg.getComentarios().isBlank() ? "N/A" : reg.getComentarios(), e.texto);
             celda(fila, 23, reg.getMesReportado() == null ? "" : MESES[reg.getMesReportado() - 1], e.texto);
-            celda(fila, 24, textoEstatus(reg), e.texto);
+            celda(fila, 24, textoEstatus(reg.getEstatus()), e.texto);
             numeroCelda(fila, 25, reg.getId(), e.numero);
             fila.setHeightInPoints(altoFila(reg));
             r++;
@@ -161,44 +150,18 @@ public class ExcelProespinnaService {
             celda(hoja.createRow(r), 0, "No hay registros con estos filtros.", e.texto);
         }
 
-        int[] anchos = {6, 28, 28, 45, 45, 30, 50, 16, 26, 13, 13, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 25, 13, 13, 10};
-        for (int i = 0; i < anchos.length; i++) {
-            hoja.setColumnWidth(i, anchos[i] * 256);
-        }
+        anchos(hoja, 6, 28, 28, 45, 45, 30, 50, 16, 26, 13, 13, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 25, 13, 13, 10);
         hoja.createFreezePane(2, 3); // fijas: No. + Dependencia y los encabezados
         hoja.setAutoFilter(new CellRangeAddress(2, Math.max(2, r - 1), 0, 25));
         paraImprimir(hoja, "2:3");
     }
 
-    /**
-     * Excel no ajusta solo el alto de una fila con texto largo: lo estimamos con el texto más largo
-     * (caracteres que caben por renglón según el ancho de su columna) a 15 puntos por renglón.
-     */
+    /** Alto estimado según el texto más largo de la fila (ver ExcelComun.altoFila). */
     private static float altoFila(RegistroProespinna reg) {
         String[] textos = {reg.getEstrategia().getClave() + " " + reg.getEstrategia().getDescripcion(),
                 reg.getAccionPuntual(), reg.getDescripcion(), reg.getNombreActividad(), cobertura(reg),
                 asociadas(reg), reg.getComentarios() == null ? "" : reg.getComentarios()};
-        int[] caracteresPorRenglon = {50, 50, 55, 33, 28, 31, 27};
-        int renglones = 1;
-        for (int i = 0; i < textos.length; i++) {
-            int largo = textos[i] == null ? 0 : textos[i].length();
-            renglones = Math.max(renglones, (int) Math.ceil(largo / (double) caracteresPorRenglon[i]));
-        }
-        return Math.min(409, renglones * 15f + 4); // 409 pt es el máximo que admite Excel
-    }
-
-    /** Horizontal, tamaño oficio, todo el ancho en una página y los encabezados repetidos en cada hoja impresa. */
-    private static void paraImprimir(Sheet hoja, String filasRepetidas) {
-        PrintSetup impresion = hoja.getPrintSetup();
-        impresion.setLandscape(true);
-        impresion.setPaperSize(PrintSetup.LEGAL_PAPERSIZE);
-        impresion.setFitWidth((short) 1);
-        impresion.setFitHeight((short) 0);
-        hoja.setFitToPage(true);
-        hoja.setHorizontallyCenter(true);
-        if (filasRepetidas != null) {
-            hoja.setRepeatingRows(CellRangeAddress.valueOf(filasRepetidas));
-        }
+        return ExcelComun.altoFila(textos, new int[]{50, 50, 55, 33, 28, 31, 27});
     }
 
     // ---------- Hoja 2: totales por dependencia (como la lámina "Total por dependencia") ----------
@@ -231,10 +194,7 @@ public class ExcelProespinnaService {
             String letra = letra(col);
             formula(total, col, r > 1 ? "SUM(" + letra + "2:" + letra + r + ")" : "0", e.total);
         }
-        int[] anchos = {6, 60, 18, 18, 14};
-        for (int i = 0; i < anchos.length; i++) {
-            hoja.setColumnWidth(i, anchos[i] * 256);
-        }
+        anchos(hoja, 6, 60, 18, 18, 14);
         hoja.createFreezePane(0, 1);
         paraImprimir(hoja, "1:1");
     }
@@ -280,113 +240,4 @@ public class ExcelProespinnaService {
         return municipios.isEmpty() ? "Municipal" : "Municipal: " + municipios;
     }
 
-    private static String textoEstatus(RegistroProespinna r) {
-        return switch (r.getEstatus()) {
-            case BORRADOR -> "Borrador";
-            case ENVIADO, EN_REVISION -> "Por revisar";
-            case OBSERVADO -> "Observado";
-            case APROBADO -> "Aprobado";
-        };
-    }
-
-    // ---------- celdas ----------
-
-    private static void grupo(Sheet hoja, Row fila2, Row fila3, CellStyle estilo, int desde, String titulo, String... sub) {
-        for (int i = 0; i < sub.length; i++) {
-            celda(fila2, desde + i, i == 0 ? titulo : "", estilo);
-            celda(fila3, desde + i, sub[i], estilo);
-        }
-        hoja.addMergedRegion(new CellRangeAddress(1, 1, desde, desde + sub.length - 1));
-    }
-
-    private static void celda(Row fila, int col, String valor, CellStyle estilo) {
-        Cell c = fila.createCell(col);
-        c.setCellValue(valor == null ? "" : valor);
-        c.setCellStyle(estilo);
-    }
-
-    private static void numeroCelda(Row fila, int col, long valor, CellStyle estilo) {
-        Cell c = fila.createCell(col);
-        c.setCellValue(valor);
-        c.setCellStyle(estilo);
-    }
-
-    private static void fecha(Row fila, int col, java.time.LocalDate valor, CellStyle estilo) {
-        Cell c = fila.createCell(col);
-        if (valor != null) {
-            c.setCellValue(valor); // fecha real de Excel, no texto
-        }
-        c.setCellStyle(estilo);
-    }
-
-    private static void formula(Row fila, int col, String formula, CellStyle estilo) {
-        Cell c = fila.createCell(col);
-        c.setCellFormula(formula);
-        c.setCellStyle(estilo);
-    }
-
-    /** 0 -> A, 21 -> V (las columnas que usamos no pasan de la Z). */
-    private static String letra(int col) {
-        return String.valueOf((char) ('A' + col));
-    }
-
-    /** Estilos creados una sola vez: Excel admite un número limitado por archivo. */
-    private static final class Estilos {
-        final CellStyle titulo, encabezado, encabezadoControl, texto, numero, fecha, total;
-
-        Estilos(XSSFWorkbook wb) {
-            XSSFFont negritaBlanca = wb.createFont();
-            negritaBlanca.setBold(true);
-            negritaBlanca.setColor(new XSSFColor(new byte[]{(byte) 0xFF, (byte) 0xFF, (byte) 0xFF}, null));
-            XSSFFont negrita = wb.createFont();
-            negrita.setBold(true);
-            XSSFFont tituloFuente = wb.createFont();
-            tituloFuente.setBold(true);
-            tituloFuente.setFontHeightInPoints((short) 14);
-            tituloFuente.setColor(new XSSFColor(GUINDA, null));
-
-            titulo = wb.createCellStyle();
-            titulo.setFont(tituloFuente);
-            titulo.setAlignment(HorizontalAlignment.CENTER);
-            titulo.setVerticalAlignment(VerticalAlignment.CENTER);
-
-            encabezado = relleno(wb, GUINDA, negritaBlanca);
-            encabezadoControl = relleno(wb, GRIS, negrita);
-
-            texto = conBorde(wb);
-            texto.setWrapText(true);
-            texto.setVerticalAlignment(VerticalAlignment.TOP);
-
-            numero = conBorde(wb);
-            numero.setAlignment(HorizontalAlignment.CENTER);
-            numero.setVerticalAlignment(VerticalAlignment.TOP);
-
-            fecha = conBorde(wb);
-            fecha.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("dd/mm/yyyy"));
-            fecha.setAlignment(HorizontalAlignment.CENTER);
-            fecha.setVerticalAlignment(VerticalAlignment.TOP);
-
-            total = relleno(wb, ROSA_CLARO, negrita);
-        }
-
-        private static XSSFCellStyle relleno(XSSFWorkbook wb, byte[] rgb, Font fuente) {
-            XSSFCellStyle s = conBorde(wb);
-            s.setFillForegroundColor(new XSSFColor(rgb, null));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            s.setFont(fuente);
-            s.setWrapText(true);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            return s;
-        }
-
-        private static XSSFCellStyle conBorde(XSSFWorkbook wb) {
-            XSSFCellStyle s = wb.createCellStyle();
-            s.setBorderTop(BorderStyle.THIN);
-            s.setBorderBottom(BorderStyle.THIN);
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setBorderRight(BorderStyle.THIN);
-            return s;
-        }
-    }
 }

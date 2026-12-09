@@ -1,13 +1,10 @@
 package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.comun.EstatusRegistro;
-import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.proespinna.RegistroProespinna;
 import com.sippina.gob.mx.reporte.ReporteProespinnaResponse.*;
 import com.sippina.gob.mx.secretaria.Secretaria;
 import com.sippina.gob.mx.secretaria.SecretariaRepository;
-import com.sippina.gob.mx.usuario.Usuario;
-import com.sippina.gob.mx.usuario.UsuarioRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -16,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static com.sippina.gob.mx.reporte.ReporteComun.n;
 
 /**
  * Reportes del formato PROESPINNA. Todas las sumas las hace PostgreSQL con GROUP BY:
@@ -27,19 +26,16 @@ import java.util.stream.Collectors;
 @Service
 public class ReporteService {
 
-    private static final List<EstatusRegistro> SOLO_APROBADOS = List.of(EstatusRegistro.APROBADO);
-    private static final List<EstatusRegistro> TODOS_LOS_ENVIADOS = List.of(
-            EstatusRegistro.ENVIADO, EstatusRegistro.EN_REVISION, EstatusRegistro.OBSERVADO, EstatusRegistro.APROBADO);
     private static final String[] RANGOS = {"0-5", "6-8", "9-11", "12-14", "15-17"};
 
     @PersistenceContext
     private EntityManager em;
 
-    private final UsuarioRepository usuarioRepository;
+    private final ReporteComun comun;
     private final SecretariaRepository secretariaRepository;
 
-    public ReporteService(UsuarioRepository usuarioRepository, SecretariaRepository secretariaRepository) {
-        this.usuarioRepository = usuarioRepository;
+    public ReporteService(ReporteComun comun, SecretariaRepository secretariaRepository) {
+        this.comun = comun;
         this.secretariaRepository = secretariaRepository;
     }
 
@@ -85,17 +81,11 @@ public class ReporteService {
     /** Valida los parámetros y arma el filtro. A quien no tiene VER_REPORTES se le fija su secretaría. */
     private Filtro filtro(String username, boolean global, String alcance,
                           Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {
-        String alcanceNormalizado = alcance == null ? "aprobados" : alcance.trim().toLowerCase(Locale.ROOT);
-        List<EstatusRegistro> estatus = switch (alcanceNormalizado) {
-            case "aprobados" -> SOLO_APROBADOS;
-            case "enviados" -> TODOS_LOS_ENVIADOS;
-            default -> throw NegocioException.invalido("Alcance no válido: usa 'aprobados' o 'enviados'");
-        };
-        if (trimestre != null && (trimestre < 1 || trimestre > 4)) {
-            throw NegocioException.invalido("El trimestre debe ser de 1 a 4");
-        }
-        Long secretaria = global ? secretariaId : secretariaPropia(username).getId();
-        return new Filtro(alcanceNormalizado, estatus, anio, trimestre, secretaria, objetivoId);
+        String alcanceNormalizado = ReporteComun.normalizarAlcance(alcance);
+        List<EstatusRegistro> estatus = ReporteComun.estatus(alcanceNormalizado);
+        ReporteComun.validarTrimestre(trimestre);
+        return new Filtro(alcanceNormalizado, estatus, anio, trimestre,
+                comun.secretariaPermitida(username, global, secretariaId), objetivoId);
     }
 
     // ---------- cada gráfica ----------
@@ -230,20 +220,6 @@ public class ReporteService {
 
     private long contar(String select, Filtro f, String extra) {
         return n(f.lista(em, select, extra, Long.class).get(0));
-    }
-
-    private Secretaria secretariaPropia(String username) {
-        Usuario u = usuarioRepository.findByCorreoOrUsername(username, username)
-                .orElseThrow(() -> NegocioException.noEncontrado("Usuario no encontrado"));
-        if (u.getSecretaria() == null) {
-            throw NegocioException.invalido("Tu cuenta no tiene una secretaría asignada");
-        }
-        return u.getSecretaria();
-    }
-
-    /** SUM() de una tabla sin filas regresa null: aquí se vuelve 0. */
-    private static long n(Object valor) {
-        return valor == null ? 0 : ((Number) valor).longValue();
     }
 
     /**

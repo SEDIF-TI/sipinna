@@ -11,15 +11,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Locale;
-
 /**
- * Datos para las gráficas de Reportes, ya sumados.
+ * Datos para las gráficas de Reportes (ya sumados) y descarga del formato oficial en Excel,
+ * para los dos programas: PROESPINNA y Programa Especial NNA.
  * - Con VER_REPORTES (Ejecutiva): todas las secretarías, con filtro opcional.
  * - Con CAPTURAR (secretaría): siempre solo la suya, aunque pida otra.
  */
 @RestController
 @RequestMapping("/api/reportes")
+@PreAuthorize("hasAnyAuthority('VER_REPORTES', 'CAPTURAR')")
 public class ReporteController {
 
     private static final MediaType XLSX =
@@ -27,43 +27,81 @@ public class ReporteController {
 
     private final ReporteService reporteService;
     private final ExcelProespinnaService excelService;
+    private final ReporteEspecialService reporteEspecialService;
+    private final ExcelEspecialService excelEspecialService;
 
-    public ReporteController(ReporteService reporteService, ExcelProespinnaService excelService) {
+    public ReporteController(ReporteService reporteService, ExcelProespinnaService excelService,
+                             ReporteEspecialService reporteEspecialService, ExcelEspecialService excelEspecialService) {
         this.reporteService = reporteService;
         this.excelService = excelService;
+        this.reporteEspecialService = reporteEspecialService;
+        this.excelEspecialService = excelEspecialService;
     }
+
+    // ---------- PROESPINNA ----------
 
     /** Ej: /api/reportes/proespinna?alcance=aprobados&anio=2026&trimestre=4&secretariaId=3&objetivoId=1 */
     @GetMapping("/proespinna")
-    @PreAuthorize("hasAnyAuthority('VER_REPORTES', 'CAPTURAR')")
     public ReporteProespinnaResponse proespinna(@RequestParam(defaultValue = "aprobados") String alcance,
                                                 @RequestParam(required = false) Integer anio,
                                                 @RequestParam(required = false) Integer trimestre,
                                                 @RequestParam(required = false) Long secretariaId,
                                                 @RequestParam(required = false) Long objetivoId,
                                                 Authentication auth) {
-        boolean global = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("VER_REPORTES"));
-        return reporteService.proespinna(auth.getName(), global, alcance, anio, trimestre, secretariaId, objetivoId);
+        return reporteService.proespinna(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId, objetivoId);
     }
 
-    /**
-     * Descarga el formato oficial en Excel con los mismos filtros que las gráficas.
-     * Ej: /api/reportes/proespinna/excel?alcance=aprobados&anio=2026&trimestre=4
-     */
+    /** Ej: /api/reportes/proespinna/excel?alcance=aprobados&anio=2026&trimestre=4 */
     @GetMapping("/proespinna/excel")
-    @PreAuthorize("hasAnyAuthority('VER_REPORTES', 'CAPTURAR')")
     public ResponseEntity<byte[]> excel(@RequestParam(defaultValue = "aprobados") String alcance,
                                         @RequestParam(required = false) Integer anio,
                                         @RequestParam(required = false) Integer trimestre,
                                         @RequestParam(required = false) Long secretariaId,
                                         @RequestParam(required = false) Long objetivoId,
                                         Authentication auth) {
-        boolean global = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("VER_REPORTES"));
-        byte[] archivo = excelService.generar(auth.getName(), global, alcance, anio, trimestre, secretariaId, objetivoId);
+        byte[] archivo = excelService.generar(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId, objetivoId);
+        return descarga(archivo, nombre("PROESPINNA", alcance, anio, trimestre));
+    }
 
-        // El alcance ya se validó al generar, así que solo puede ser "aprobados" o "enviados"
-        String nombre = "PROESPINNA_" + (anio == null ? "todos" : anio) + (trimestre == null ? "" : "_T" + trimestre)
-                + "_" + alcance.trim().toLowerCase(Locale.ROOT) + ".xlsx";
+    // ---------- Programa Especial NNA ----------
+
+    /** Ej: /api/reportes/especial?alcance=aprobados&anio=2026&trimestre=4&secretariaId=3&estrategiaId=1 */
+    @GetMapping("/especial")
+    public ReporteEspecialResponse especial(@RequestParam(defaultValue = "aprobados") String alcance,
+                                            @RequestParam(required = false) Integer anio,
+                                            @RequestParam(required = false) Integer trimestre,
+                                            @RequestParam(required = false) Long secretariaId,
+                                            @RequestParam(required = false) Long estrategiaId,
+                                            Authentication auth) {
+        return reporteEspecialService.especial(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId, estrategiaId);
+    }
+
+    /** Ej: /api/reportes/especial/excel?alcance=aprobados&anio=2026&trimestre=4 */
+    @GetMapping("/especial/excel")
+    public ResponseEntity<byte[]> excelEspecial(@RequestParam(defaultValue = "aprobados") String alcance,
+                                                @RequestParam(required = false) Integer anio,
+                                                @RequestParam(required = false) Integer trimestre,
+                                                @RequestParam(required = false) Long secretariaId,
+                                                @RequestParam(required = false) Long estrategiaId,
+                                                Authentication auth) {
+        byte[] archivo = excelEspecialService.generar(auth.getName(), global(auth), alcance, anio, trimestre,
+                secretariaId, estrategiaId);
+        return descarga(archivo, nombre("Programa_Especial_NNA", alcance, anio, trimestre));
+    }
+
+    // ---------- utilidades ----------
+
+    private static boolean global(Authentication auth) {
+        return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("VER_REPORTES"));
+    }
+
+    /** El alcance ya se validó al generar, así que solo puede ser "aprobados" o "enviados". */
+    private static String nombre(String programa, String alcance, Integer anio, Integer trimestre) {
+        return programa + "_" + (anio == null ? "todos" : anio) + (trimestre == null ? "" : "_T" + trimestre)
+                + "_" + ReporteComun.normalizarAlcance(alcance) + ".xlsx";
+    }
+
+    private static ResponseEntity<byte[]> descarga(byte[] archivo, String nombre) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(nombre).build().toString())
                 .contentType(XLSX)
