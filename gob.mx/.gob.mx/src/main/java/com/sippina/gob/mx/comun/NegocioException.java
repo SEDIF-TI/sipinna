@@ -27,6 +27,10 @@ public class NegocioException extends RuntimeException {
         return new NegocioException(HttpStatus.CONFLICT, mensaje);
     }
 
+    public static NegocioException prohibido(String mensaje) {
+        return new NegocioException(HttpStatus.FORBIDDEN, mensaje);
+    }
+
     public static NegocioException invalido(String mensaje) {
         return new NegocioException(HttpStatus.BAD_REQUEST, mensaje);
     }

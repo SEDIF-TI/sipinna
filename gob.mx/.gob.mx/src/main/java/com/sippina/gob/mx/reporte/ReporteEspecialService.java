@@ -1,6 +1,7 @@
 package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.comun.EstatusRegistro;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.especial.RegistroEspecial;
 import com.sippina.gob.mx.especial.Sexo;
 import com.sippina.gob.mx.reporte.ReporteEspecialResponse.*;
@@ -76,6 +77,32 @@ public class ReporteEspecialService {
                 RegistroEspecial.class);
     }
 
+    /**
+     * Informe trimestral (o anual, sin trimestre): servicios prestados por dependencia.
+     * Usa los mismos filtros que las gráficas; sin estrategia, porque el informe es por dependencia.
+     */
+    @Transactional(readOnly = true)
+    public ServiciosPrestadosResponse servicios(String username, boolean global, String alcance,
+                                                Integer anio, Integer trimestre, Long secretariaId) {
+        Filtro f = filtro(username, global, alcance, anio, trimestre, secretariaId, null);
+        List<RegistroEspecial> registros = registros(username, global, alcance, anio, trimestre, secretariaId, null);
+        return ServiciosPrestadosResponse.armar(
+                new Filtros(f.alcance(), anio, trimestre, f.secretariaId(), null), anio, trimestre,
+                participantes(f.secretariaId()), registros);
+    }
+
+    /** Las dependencias que deben aparecer en el informe: las 12 participantes, o solo la filtrada. */
+    @Transactional(readOnly = true)
+    public List<Secretaria> participantes(String username, boolean global, Long secretariaId) {
+        return participantes(comun.secretariaPermitida(username, global, secretariaId));
+    }
+
+    private List<Secretaria> participantes(Long secretariaId) {
+        return secretariaId != null
+                ? secretariaRepository.findById(secretariaId).map(List::of).orElse(List.of())
+                : secretariaRepository.participantes(Programa.ESPECIAL);
+    }
+
     private Filtro filtro(String username, boolean global, String alcance,
                           Integer anio, Integer trimestre, Long secretariaId, Long estrategiaId) {
         String alcanceNormalizado = ReporteComun.normalizarAlcance(alcance);
@@ -100,7 +127,7 @@ public class ReporteEspecialService {
         return new Resumen(
                 n(fila[0]), n(fila[1]), n(fila[2]), n(fila[3]), sinPotencial,
                 n(fila[4]),
-                f.secretariaId() != null ? 1 : secretariaRepository.findByActivoTrueOrderByNombreAsc().size(),
+                f.secretariaId() != null ? 1 : secretariaRepository.participantes(Programa.ESPECIAL).size(),
                 contar("select count(distinct r.lineaAccionCatalogo.id) from RegistroEspecial r", f, ""),
                 q.getSingleResult(),
                 contar("select count(distinct m.id) from RegistroEspecial r join r.municipios m", f, ""),
@@ -206,7 +233,7 @@ public class ReporteEspecialService {
 
         List<Secretaria> secretarias = sinEstatus.secretariaId() != null
                 ? secretariaRepository.findById(sinEstatus.secretariaId()).map(List::of).orElse(List.of())
-                : secretariaRepository.findByActivoTrueOrderByNombreAsc();
+                : secretariaRepository.participantes(Programa.ESPECIAL);
 
         return secretarias.stream().map(s -> {
             Map<EstatusRegistro, Long> c = conteos.getOrDefault(s.getId(), Map.of());

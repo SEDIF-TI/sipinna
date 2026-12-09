@@ -125,7 +125,7 @@ public class ExcelProespinnaService {
                 numeroCelda(fila, 11 + i, poblacion[i], e.numero);
             }
             formula(fila, 21, "SUM(L" + excel + ":U" + excel + ")", e.total);
-            celda(fila, 22, reg.getComentarios() == null || reg.getComentarios().isBlank() ? "N/A" : reg.getComentarios(), e.texto);
+            celda(fila, 22, reg.getComentarios() == null || reg.getComentarios().isBlank() ? "No aplica" : reg.getComentarios(), e.texto);
             celda(fila, 23, reg.getMesReportado() == null ? "" : MESES[reg.getMesReportado() - 1], e.texto);
             celda(fila, 24, textoEstatus(reg.getEstatus()), e.texto);
             numeroCelda(fila, 25, reg.getId(), e.numero);

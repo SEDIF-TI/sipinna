@@ -26,6 +26,36 @@
       "type": "java.lang.Integer",
       "description": "Minutos de validez del enlace de recuperación.",
       "defaultValue": 15
+    },
+    {
+      "name": "app.correo.host",
+      "type": "java.lang.String",
+      "description": "Servidor SMTP (MAIL_HOST). Vacío = los correos se escriben en el log."
+    },
+    {
+      "name": "app.correo.port",
+      "type": "java.lang.Integer",
+      "description": "Puerto SMTP (MAIL_PORT), normalmente 587."
+    },
+    {
+      "name": "app.correo.usuario",
+      "type": "java.lang.String",
+      "description": "Usuario SMTP (MAIL_USERNAME)."
+    },
+    {
+      "name": "app.correo.password",
+      "type": "java.lang.String",
+      "description": "Contraseña SMTP (MAIL_PASSWORD)."
+    },
+    {
+      "name": "app.correo.remitente",
+      "type": "java.lang.String",
+      "description": "Dirección que aparece como remitente (MAIL_FROM)."
+    },
+    {
+      "name": "app.correo.starttls",
+      "type": "java.lang.Boolean",
+      "description": "Usar STARTTLS (MAIL_STARTTLS)."
     }
   ]
 }

@@ -8,6 +8,8 @@ public record SecretariaResponse(
         String nombre,
         String siglas,
         boolean activo,
+        boolean participaProespinna,
+        boolean participaEspecial,
         String usuarioAsignado
 ) {
 }

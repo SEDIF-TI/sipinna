@@ -89,6 +89,20 @@ public class ReporteController {
         return descarga(archivo, nombre("Programa_Especial_NNA", alcance, anio, trimestre));
     }
 
+    /**
+     * Informe de acciones: servicios prestados por dependencia (todas las participantes, aunque vayan en 0),
+     * por mes y por grupo de edad, con sus actividades. Sin trimestre = informe anual.
+     * Ej: /api/reportes/especial/servicios?anio=2026&trimestre=2
+     */
+    @GetMapping("/especial/servicios")
+    public ServiciosPrestadosResponse serviciosEspecial(@RequestParam(defaultValue = "aprobados") String alcance,
+                                                        @RequestParam(required = false) Integer anio,
+                                                        @RequestParam(required = false) Integer trimestre,
+                                                        @RequestParam(required = false) Long secretariaId,
+                                                        Authentication auth) {
+        return reporteEspecialService.servicios(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId);
+    }
+
     // ---------- utilidades ----------
 
     private static boolean global(Authentication auth) {

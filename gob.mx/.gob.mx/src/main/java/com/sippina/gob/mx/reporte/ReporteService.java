@@ -1,6 +1,7 @@
 package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.comun.EstatusRegistro;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.proespinna.RegistroProespinna;
 import com.sippina.gob.mx.reporte.ReporteProespinnaResponse.*;
 import com.sippina.gob.mx.secretaria.Secretaria;
@@ -98,7 +99,7 @@ public class ReporteService {
                 ? em.createQuery("select count(ap) from AccionPuntual ap where ap.activo = true", Long.class).getSingleResult()
                 : em.createQuery("select count(ap) from AccionPuntual ap where ap.activo = true and ap.estrategia.objetivo.id = :o", Long.class)
                     .setParameter("o", objetivoId).getSingleResult();
-        long secretariasActivas = secretariaId != null ? 1 : secretariaRepository.findByActivoTrueOrderByNombreAsc().size();
+        long secretariasActivas = secretariaId != null ? 1 : secretariaRepository.participantes(Programa.PROESPINNA).size();
 
         return new Resumen(
                 n(fila[0]), n(fila[1]), n(fila[2]), n(fila[3]), secretariasActivas,
@@ -167,7 +168,7 @@ public class ReporteService {
 
         List<Secretaria> secretarias = secretariaId != null
                 ? secretariaRepository.findById(secretariaId).map(List::of).orElse(List.of())
-                : secretariaRepository.findByActivoTrueOrderByNombreAsc();
+                : secretariaRepository.participantes(Programa.PROESPINNA);
 
         return secretarias.stream().map(s -> {
             Map<EstatusRegistro, Long> c = conteos.getOrDefault(s.getId(), Map.of());

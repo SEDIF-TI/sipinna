@@ -40,7 +40,12 @@ public class DataInitializer {
 
             // 3. Secretaría de prueba
             Secretaria prueba = secretariaRepo.findByNombre("Secretaría de Prueba")
-                    .orElseGet(() -> secretariaRepo.save(new Secretaria("Secretaría de Prueba", "SP")));
+                    .orElseGet(() -> {
+                        Secretaria s = new Secretaria("Secretaría de Prueba", "SP");
+                        s.setParticipaProespinna(true); // la de prueba captura en ambos programas
+                        s.setParticipaEspecial(true);
+                        return secretariaRepo.save(s);
+                    });
 
             // 4. Usuarios iniciales
             usuario(usuarioRepo, rolRepo, encoder, "superadmin", "superadmin@sipinna.local", passSuper, Rol.SUPERADMINISTRADOR, null);

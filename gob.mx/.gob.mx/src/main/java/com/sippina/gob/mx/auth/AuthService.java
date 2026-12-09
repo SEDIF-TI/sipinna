@@ -1,5 +1,6 @@
 package com.sippina.gob.mx.auth;
 
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.auditoria.AuditoriaService;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.usuario.Permiso;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -64,7 +66,9 @@ public class AuthService {
                 usuario.getCorreo(),
                 usuario.getRol().getNombre(),
                 usuario.getSecretaria() != null ? usuario.getSecretaria().getNombre() : null,
-                nombresDePermisos(usuario));
+                nombresDePermisos(usuario),
+                usuario.getSecretaria() == null ? List.of() : java.util.Arrays.stream(Programa.values())
+                        .filter(usuario.getSecretaria()::participaEn).map(Programa::name).toList());
     }
 
     // Cierre de sesión: el token queda en la lista negra hasta que caduque

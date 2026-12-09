@@ -72,6 +72,7 @@ public class SecurityConfig {
                                  "/api/auth/forgot-password",
                                  "/api/auth/reset-password").permitAll()
                 .requestMatchers("/error").permitAll()
+                .requestMatchers("/actuator/health").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e
                 .authenticationEntryPoint(seguridadJsonHandler)

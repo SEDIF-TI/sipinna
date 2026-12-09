@@ -10,6 +10,12 @@ public record SecretariaRequest(
 
         @NotBlank(message = "Las siglas son obligatorias")
         @Size(max = 20, message = "Las siglas admiten máximo 20 caracteres")
-        String siglas
+        String siglas,
+
+        /** Participa en PROESPINNA. Al editar, null = no cambia; al crear, null = no participa. */
+        Boolean participaProespinna,
+
+        /** Participa en el Programa Especial. Mismas reglas que el anterior. */
+        Boolean participaEspecial
 ) {
 }
