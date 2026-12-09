@@ -19,16 +19,19 @@ export default function InicioAdminScreen({ onNavegar, onAbrirSeguimiento }: Pro
   const puedeRevisar = modulos.includes('seguimiento');
   const [resumen, setResumen] = useState<ResumenSeguimiento | null>(null);
   const [porRevisar, setPorRevisar] = useState<Registro[] | null>(null);
+  const [totalPorRevisar, setTotalPorRevisar] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!puedeRevisar) return;
     let cancelado = false;
-    Promise.all([seguimientoApi.resumen(token), seguimientoApi.bandeja(token)])
+    // Solo los 5 más recientes por revisar; el total viene en la página.
+    Promise.all([seguimientoApi.resumen(token), seguimientoApi.bandeja(token, { estatus: 'ENVIADO', size: 5 })])
       .then(([s, b]) => {
         if (cancelado) return;
         setResumen(s);
-        setPorRevisar(b.filter((r) => r.estatus === 'ENVIADO' || r.estatus === 'EN_REVISION'));
+        setPorRevisar(b.content);
+        setTotalPorRevisar(b.page.totalElements);
       })
       .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudo cargar el resumen.'));
     return () => {
@@ -59,12 +62,12 @@ export default function InicioAdminScreen({ onNavegar, onAbrirSeguimiento }: Pro
         <Indicador titulo="Borradores en captura" valor={resumen?.borradores} />
       </Indicadores>
 
-      <Seccion titulo={`Formularios por revisar${porRevisar ? ` (${porRevisar.length})` : ''}`}>
+      <Seccion titulo={`Formularios por revisar${porRevisar ? ` (${totalPorRevisar})` : ''}`}>
         {puedeRevisar && !porRevisar && !error ? (
           <ActivityIndicator style={styles.cargando} color={colors.primary} />
         ) : porRevisar && porRevisar.length > 0 ? (
           <View>
-            {porRevisar.slice(0, 5).map((r, i) => (
+            {porRevisar.map((r, i) => (
               <Pressable
                 key={r.id}
                 onPress={() => onAbrirSeguimiento({ tipo: 'abrir', id: r.id })}
@@ -83,9 +86,9 @@ export default function InicioAdminScreen({ onNavegar, onAbrirSeguimiento }: Pro
                 <Text style={styles.revisar}>Revisar</Text>
               </Pressable>
             ))}
-            {porRevisar.length > 5 ? (
+            {totalPorRevisar > porRevisar.length ? (
               <Pressable onPress={() => onNavegar('seguimiento')} accessibilityRole="link" style={styles.verTodo}>
-                <Text style={styles.revisar}>Ver los {porRevisar.length} en Seguimiento</Text>
+                <Text style={styles.revisar}>Ver los {totalPorRevisar} en Seguimiento</Text>
               </Pressable>
             ) : null}
           </View>

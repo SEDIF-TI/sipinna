@@ -1,4 +1,5 @@
 import { api } from './client';
+import { Pagina, ParamsPagina, query } from './pagina';
 
 // Endpoints del superadmin (permiso GESTIONAR_USUARIOS).
 // Tipos iguales a los DTO del backend (UsuarioResponse, SecretariaResponse...).
@@ -48,13 +49,19 @@ export type EventoAuditoria = {
   fecha: string;
 };
 
+export type FiltrosUsuarios = ParamsPagina & { q?: string; rol?: string; activo?: boolean };
+export type FiltrosSecretarias = ParamsPagina & { q?: string; activo?: boolean };
+/** desde / hasta: AAAA-MM-DD, inclusivas. accion: clave exacta, ej. LOGIN_FALLIDO. */
+export type FiltrosAuditoria = ParamsPagina & { usuario?: string; accion?: string; desde?: string; hasta?: string };
+
 export const adminApi = {
-  /** Últimas 100 acciones, de la más reciente a la más antigua. */
-  auditoria: (token: string) => api<EventoAuditoria[]>('/api/auditoria', { token }),
+  /** Bitácora paginada, de la más reciente a la más antigua. */
+  auditoria: (token: string, f: FiltrosAuditoria = {}) =>
+    api<Pagina<EventoAuditoria>>(`/api/auditoria${query(f)}`, { token }),
 
   roles: (token: string) => api<string[]>('/api/roles', { token }),
 
-  usuarios: (token: string) => api<UsuarioAdmin[]>('/api/usuarios', { token }),
+  usuarios: (token: string, f: FiltrosUsuarios = {}) => api<Pagina<UsuarioAdmin>>(`/api/usuarios${query(f)}`, { token }),
   crearUsuario: (token: string, datos: UsuarioCrear) =>
     api<UsuarioAdmin>('/api/usuarios', { method: 'POST', body: datos, token }),
   editarUsuario: (token: string, id: number, datos: UsuarioEditar) =>
@@ -62,7 +69,8 @@ export const adminApi = {
   estadoUsuario: (token: string, id: number, activo: boolean) =>
     api<UsuarioAdmin>(`/api/usuarios/${id}/estado`, { method: 'PATCH', body: { activo }, token }),
 
-  secretarias: (token: string) => api<Secretaria[]>('/api/secretarias', { token }),
+  secretarias: (token: string, f: FiltrosSecretarias = {}) =>
+    api<Pagina<Secretaria>>(`/api/secretarias${query(f)}`, { token }),
   crearSecretaria: (token: string, datos: SecretariaDatos) =>
     api<Secretaria>('/api/secretarias', { method: 'POST', body: datos, token }),
   editarSecretaria: (token: string, id: number, datos: SecretariaDatos) =>

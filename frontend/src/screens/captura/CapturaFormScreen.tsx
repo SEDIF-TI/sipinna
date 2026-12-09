@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, Vi
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError } from '../../api/client';
 import {
+  AccionPuntual,
   Beneficiarios,
   BENEFICIARIOS_VACIOS,
   Cobertura,
@@ -14,6 +15,9 @@ import {
   isoADmy,
   HistorialItem,
   ItemCatalogo,
+  mesesDelTrimestre,
+  nombreMes,
+  Objetivo,
   Periodo,
   proespinnaApi,
   Registro,
@@ -24,7 +28,6 @@ import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Boton, Campo, Dialogo, Opciones } from '../../components/form';
 import CampoFecha from '../../components/CampoFecha';
 import { Historial } from '../../components/DetalleRegistro';
-import Selector from '../../components/Selector';
 import { colors, radius } from '../../theme';
 
 type Props = {
@@ -33,14 +36,12 @@ type Props = {
 };
 
 type Catalogos = {
-  estrategias: ItemCatalogo[];
+  objetivos: Objetivo[];
+  acciones: AccionPuntual[];
   municipios: ItemCatalogo[];
   periodos: Periodo[];
   secretarias: ItemCatalogo[];
 };
-
-/** Valor de la opción "Otra" en Dependencia asociada. */
-const OTRA = '__otra__';
 
 const sinContorno = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
@@ -53,16 +54,17 @@ export default function CapturaFormScreen({ id, onVolver }: Props) {
   useEffect(() => {
     let cancelado = false;
     Promise.all([
-      proespinnaApi.estrategias(token),
+      proespinnaApi.objetivos(token),
+      proespinnaApi.acciones(token),
       proespinnaApi.municipios(token),
       proespinnaApi.periodosAbiertos(token),
-      // Si este catálogo falla se puede escribir la dependencia con "Otra".
+      // Si este catálogo falla, las asociadas se pueden escribir en "Otros".
       proespinnaApi.secretarias(token).catch((): ItemCatalogo[] => []),
       id ? proespinnaApi.obtener(token, id) : Promise.resolve(null),
     ])
-      .then(([estrategias, municipios, periodos, secretarias, r]) => {
+      .then(([objetivos, acciones, municipios, periodos, secretarias, r]) => {
         if (cancelado) return;
-        setCatalogos({ estrategias, municipios, periodos, secretarias });
+        setCatalogos({ objetivos, acciones, municipios, periodos, secretarias });
         setRegistro(r);
       })
       .catch((e) => !cancelado && setErrorCarga(e instanceof Error ? e.message : 'No se pudo cargar el formulario.'));
@@ -109,15 +111,20 @@ function Formulario({
   const editable = !registro || esEditable(registro.estatus);
 
   const [periodoId, setPeriodoId] = useState<number | null>(inicial?.periodo.id ?? catalogos.periodos[0]?.id ?? null);
-  const [estrategiaId, setEstrategiaId] = useState<number | null>(inicial?.estrategia.id ?? null);
-  const [dependencia, setDependencia] = useState(inicial?.dependenciaAsociada ?? '');
-  // "Otra": la dependencia no está en el catálogo y se escribe a mano.
-  const [otraDependencia, setOtraDependencia] = useState(
-    () => !!dependencia && !catalogos.secretarias.some((s) => s.nombre === dependencia && s.nombre !== secretaria),
+  const [mes, setMes] = useState<number | null>(inicial?.mesReportado ?? null);
+  const [objetivoId, setObjetivoId] = useState<number | null>(
+    () =>
+      inicial?.objetivo?.id ??
+      catalogos.objetivos.find((o) => o.estrategias.some((e) => e.id === inicial?.estrategia.id))?.id ??
+      null,
   );
+  const [estrategiaId, setEstrategiaId] = useState<number | null>(inicial?.estrategia.id ?? null);
+  const [accionId, setAccionId] = useState<number | null>(inicial?.accionPuntualId ?? null);
+  const [asociadaIds, setAsociadaIds] = useState<number[]>(inicial?.asociadas.map((a) => a.id) ?? []);
+  const [otrasAsociadas, setOtrasAsociadas] = useState(inicial?.otrasAsociadas ?? '');
   const [nombreActividad, setNombreActividad] = useState(inicial?.nombreActividad ?? '');
-  const [accionPuntual, setAccionPuntual] = useState(inicial?.accionPuntual ?? '');
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? '');
+  const [numeroActividades, setNumeroActividades] = useState(String(inicial?.numeroActividades ?? 1));
   const [cobertura, setCobertura] = useState<Cobertura>(inicial?.cobertura ?? 'ESTATAL');
   const [municipioIds, setMunicipioIds] = useState<number[]>(inicial?.municipios.map((m) => m.id) ?? []);
   const [fechaInicio, setFechaInicio] = useState(isoADmy(inicial?.fechaInicio));
@@ -130,7 +137,7 @@ function Formulario({
   const [guardado, setGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState<'borrador' | 'envio' | null>(null);
   const [confirmarEnvio, setConfirmarEnvio] = useState(false);
-  const [eligiendoEstrategia, setEligiendoEstrategia] = useState(false);
+  const [eligiendo, setEligiendo] = useState<'estrategia' | 'accion' | null>(null);
   const [historial, setHistorial] = useState<HistorialItem[] | null>(null);
   const esReenvio = registro?.estatus === 'OBSERVADO';
   const registroId = registro?.id;
@@ -158,19 +165,51 @@ function Formulario({
   // Sin trimestre abierto el backend rechaza guardar o enviar.
   const sinPeriodo = editable && !periodos.some((p) => p.abierto);
   const periodo = periodos.find((p) => p.id === periodoId) ?? null;
-  const estrategia = catalogos.estrategias.find((e) => e.id === estrategiaId) ?? null;
+  const meses = periodo ? mesesDelTrimestre(periodo.trimestre) : [];
+  const objetivo = catalogos.objetivos.find((o) => o.id === objetivoId) ?? null;
+  const estrategias = objetivo?.estrategias ?? [];
+  const estrategia = estrategias.find((e) => e.id === estrategiaId) ?? null;
+  const acciones = catalogos.acciones.filter((a) => a.estrategiaId === estrategiaId);
+  const accion = acciones.find((a) => a.id === accionId) ?? null;
+  // Registro anterior al catálogo: la acción era texto libre y hay que elegirla.
+  const accionAnterior = inicial && !inicial.accionPuntualId ? inicial.accionPuntual : null;
+  // La responsable no puede ser asociada (se compara por nombre; el backend lo valida por id).
+  const dependencias = catalogos.secretarias.filter((s) => s.nombre !== secretaria);
   const total = totalBeneficiarios(beneficiarios);
+  const mesInicial = periodo && mes ? `${periodo.anio}-${String(mes).padStart(2, '0')}-01` : periodo?.fechaInicio;
+
+  // Al cambiar un nivel se limpia lo que ya no le pertenece.
+  const cambiarPeriodo = (id: number) => {
+    setPeriodoId(id);
+    const p = periodos.find((x) => x.id === id);
+    if (mes && p && !mesesDelTrimestre(p.trimestre).includes(mes)) setMes(null);
+  };
+  const cambiarObjetivo = (id: number) => {
+    setObjetivoId(id);
+    if (!catalogos.objetivos.find((o) => o.id === id)?.estrategias.some((e) => e.id === estrategiaId)) {
+      setEstrategiaId(null);
+      setAccionId(null);
+    }
+  };
+  const cambiarEstrategia = (id: number) => {
+    setEstrategiaId(id);
+    if (!catalogos.acciones.some((a) => a.id === accionId && a.estrategiaId === id)) setAccionId(null);
+  };
 
   const validar = (paraEnviar: boolean): RegistroDatos | null => {
     const e: Record<string, string> = {};
     const ini = dmyAIso(fechaInicio);
     const fin = dmyAIso(fechaConclusion);
+    const actividades = Number(numeroActividades);
     if (!periodoId) e.periodoId = 'Elige el periodo.';
+    if (!mes) e.mesReportado = 'Elige el mes que reportas.';
+    if (!objetivoId) e.objetivo = 'Elige el objetivo prioritario.';
     if (!estrategiaId) e.estrategiaId = 'Elige la estrategia.';
-    if (otraDependencia && !dependencia.trim()) e.dependenciaAsociada = 'Escribe el nombre de la dependencia o elige «Ninguna».';
+    if (!accionId) e.accionPuntualId = 'Elige la acción puntual.';
     if (!nombreActividad.trim()) e.nombreActividad = 'Escribe el nombre del programa o actividad.';
-    if (!accionPuntual.trim()) e.accionPuntual = 'Escribe la acción puntual.';
     if (!descripcion.trim()) e.descripcion = 'Escribe la descripción.';
+    if (!Number.isInteger(actividades) || actividades < 1 || actividades > 100000)
+      e.numeroActividades = 'Escribe cuántas actividades se hicieron (al menos 1).';
     if (cobertura === 'MUNICIPAL' && municipioIds.length === 0) e.municipioIds = 'Selecciona al menos un municipio.';
     if (!ini) e.fechaInicio = 'Escribe la fecha como DD/MM/AAAA.';
     if (!fin) e.fechaConclusion = 'Escribe la fecha como DD/MM/AAAA.';
@@ -184,11 +223,14 @@ function Formulario({
     setErrorGeneral(null);
     return {
       periodoId: periodoId!,
+      mesReportado: mes!,
       estrategiaId: estrategiaId!,
-      dependenciaAsociada: dependencia.trim() || null,
-      accionPuntual: accionPuntual.trim(),
+      accionPuntualId: accionId!,
+      asociadaIds,
+      otrasAsociadas: otrasAsociadas.trim() || null,
       nombreActividad: nombreActividad.trim(),
       descripcion: descripcion.trim(),
+      numeroActividades: actividades,
       cobertura,
       municipioIds: cobertura === 'MUNICIPAL' ? municipioIds : [],
       fechaInicio: ini!,
@@ -290,71 +332,64 @@ function Formulario({
         </View>
       ) : null}
 
-      <Tarjeta titulo="1. Periodo y estrategia">
+      <Tarjeta titulo="1. Periodo">
         <Opciones<number>
           etiqueta="Periodo *"
           valor={periodoId}
-          onCambiar={setPeriodoId}
+          onCambiar={cambiarPeriodo}
           deshabilitado={!editable}
           error={errores.periodoId}
           ayuda="Solo aparecen los trimestres abiertos."
           vacio="No hay trimestres abiertos."
           opciones={periodos.map((p) => ({ valor: p.id, texto: p.etiqueta }))}
         />
-        <View style={styles.campo}>
-          <Text style={styles.etiqueta}>Estrategia *</Text>
-          <Pressable
-            onPress={() => setEligiendoEstrategia(true)}
-            disabled={!editable}
-            accessibilityRole="button"
-            accessibilityLabel={estrategia ? `Estrategia ${estrategia.clave}. Cambiar` : 'Elegir estrategia'}
-            style={[styles.selector, !!errores.estrategiaId && styles.selectorError, !editable && styles.deshabilitado]}
-          >
-            <Text style={[styles.selectorTexto, !estrategia && styles.placeholder]} numberOfLines={1}>
-              {estrategia ? `${estrategia.clave} — ${estrategia.nombre}` : 'Elige una estrategia'}
-            </Text>
-            {editable ? <Ionicons name="chevron-down" size={18} color={colors.icon} /> : null}
-          </Pressable>
-          {errores.estrategiaId ? <Text style={styles.error}>{errores.estrategiaId}</Text> : null}
-          {estrategia ? (
-            <Text style={styles.estrategiaCompleta}>
-              <Text style={styles.negrita}>{estrategia.clave} </Text>
-              {estrategia.nombre}
-            </Text>
-          ) : null}
-        </View>
-        <Selector
-          etiqueta="Dependencia asociada"
-          tono="campo"
-          todos="Ninguna"
-          fija={{ valor: OTRA, texto: 'Otra (escribir el nombre)' }}
-          opciones={catalogos.secretarias
-            .filter((s) => s.nombre !== secretaria)
-            .map((s) => ({ valor: s.nombre, texto: `${s.nombre} (${s.clave})` }))}
-          valor={otraDependencia ? OTRA : dependencia}
-          onCambiar={(v) => {
-            if (v === OTRA && otraDependencia) return;
-            setOtraDependencia(v === OTRA);
-            setDependencia(v === OTRA ? '' : v);
-          }}
+        <Opciones<number>
+          etiqueta="Mes que reportas *"
+          valor={mes}
+          onCambiar={setMes}
           deshabilitado={!editable}
+          error={errores.mesReportado}
+          ayuda="Mes del trimestre en que se hicieron las actividades."
+          vacio="Elige primero el periodo."
+          opciones={meses.map((m) => ({ valor: m, texto: nombreMes(m) }))}
         />
-        {otraDependencia ? (
-          <Campo
-            etiqueta="Nombre de la otra dependencia *"
-            placeholder="ej. Instituto Mexicano del Seguro Social"
-            value={dependencia}
-            onChangeText={setDependencia}
-            maxLength={255}
-            deshabilitado={!editable}
-            error={errores.dependenciaAsociada}
+      </Tarjeta>
+
+      <Tarjeta titulo="2. Objetivo, estrategia y acción puntual" subtitulo="Del Programa Estatal de Protección de NNA (PROESPINNA)">
+        <Opciones<number>
+          etiqueta="Objetivo prioritario *"
+          valor={objetivoId}
+          onCambiar={cambiarObjetivo}
+          deshabilitado={!editable}
+          error={errores.objetivo}
+          opciones={catalogos.objetivos.map((o) => ({ valor: o.id, texto: `${o.clave}. ${o.nombre}` }))}
+        />
+        {objetivo ? <Text style={styles.cajaGris}>{objetivo.descripcion}</Text> : null}
+
+        <BotonCatalogo
+          etiqueta="Estrategia *"
+          vacio={objetivo ? 'Elige una estrategia' : 'Elige primero el objetivo'}
+          item={estrategia}
+          error={errores.estrategiaId}
+          deshabilitado={!editable || !objetivo}
+          onPress={() => setEligiendo('estrategia')}
+        />
+        <BotonCatalogo
+          etiqueta="Acción puntual *"
+          vacio={estrategia ? 'Elige una acción puntual' : 'Elige primero la estrategia'}
+          item={accion}
+          error={errores.accionPuntualId}
+          deshabilitado={!editable || !estrategia}
+          onPress={() => setEligiendo('accion')}
+        />
+        {accionAnterior && !accionId ? (
+          <Aviso
+            texto={`Este registro se capturó antes del catálogo de acciones puntuales. Lo que se escribió fue: «${accionAnterior}». Elige la acción del catálogo que le corresponde.`}
           />
-        ) : errores.dependenciaAsociada ? (
-          <Text style={styles.error}>{errores.dependenciaAsociada}</Text>
         ) : null}
       </Tarjeta>
 
-      <Tarjeta titulo="2. Acción realizada">
+      <Tarjeta titulo="3. Acción realizada">
         <Campo
           etiqueta="Nombre del programa o actividad *"
           placeholder="ej. Jornada de vacunación escolar"
@@ -363,18 +398,6 @@ function Formulario({
           maxLength={255}
           deshabilitado={!editable}
           error={errores.nombreActividad}
-        />
-        <Campo
-          etiqueta="Acción puntual *"
-          placeholder="¿Qué acción concreta de la estrategia se atendió?"
-          value={accionPuntual}
-          onChangeText={setAccionPuntual}
-          multiline
-          maxLength={2000}
-          deshabilitado={!editable}
-          error={errores.accionPuntual}
-          ayuda={`${accionPuntual.length} / 2000`}
-          style={styles.areaCorta}
         />
         <Campo
           etiqueta="Descripción *"
@@ -388,9 +411,42 @@ function Formulario({
           ayuda={`${descripcion.length} / 4000`}
           style={styles.areaLarga}
         />
+        <Campo
+          etiqueta="Número de actividades *"
+          value={numeroActividades}
+          onChangeText={(t) => setNumeroActividades(t.replace(/\D/g, ''))}
+          keyboardType="number-pad"
+          maxLength={6}
+          deshabilitado={!editable}
+          error={errores.numeroActividades}
+          ayuda="Jornadas, talleres, campañas, cursos, pláticas o foros realizados en el mes."
+          style={styles.numero}
+        />
       </Tarjeta>
 
-      <Tarjeta titulo="3. Cobertura y fechas">
+      <Tarjeta titulo="4. Dependencias asociadas" subtitulo="Quiénes colaboraron con tu secretaría. Si nadie, déjalo vacío (No aplica).">
+        <SelectorVarios
+          etiqueta="Dependencias del catálogo"
+          buscarEtiqueta="Buscar dependencia"
+          items={dependencias}
+          seleccionados={asociadaIds}
+          onCambiar={setAsociadaIds}
+          deshabilitado={!editable}
+          error={errores.asociadaIds}
+        />
+        <Campo
+          etiqueta="Otros"
+          placeholder="Organizaciones, empresas o municipios que no están en la lista"
+          value={otrasAsociadas}
+          onChangeText={setOtrasAsociadas}
+          maxLength={255}
+          deshabilitado={!editable}
+          error={errores.otrasAsociadas}
+          ayuda="Opcional. Sepáralos con punto y coma."
+        />
+      </Tarjeta>
+
+      <Tarjeta titulo="5. Cobertura y fechas">
         <Opciones<Cobertura>
           etiqueta="Cobertura *"
           valor={cobertura}
@@ -403,8 +459,10 @@ function Formulario({
           ]}
         />
         {cobertura === 'MUNICIPAL' ? (
-          <SelectorMunicipios
-            municipios={catalogos.municipios}
+          <SelectorVarios
+            etiqueta="Municipios *"
+            buscarEtiqueta="Buscar municipio"
+            items={catalogos.municipios}
             seleccionados={municipioIds}
             onCambiar={setMunicipioIds}
             deshabilitado={!editable}
@@ -417,7 +475,7 @@ function Formulario({
               etiqueta="Fecha de inicio *"
               valor={fechaInicio}
               onCambiar={setFechaInicio}
-              mesInicial={periodo?.fechaInicio}
+              mesInicial={mesInicial}
               deshabilitado={!editable}
               error={errores.fechaInicio}
             />
@@ -428,7 +486,7 @@ function Formulario({
               valor={fechaConclusion}
               onCambiar={setFechaConclusion}
               minima={dmyAIso(fechaInicio)}
-              mesInicial={periodo?.fechaInicio}
+              mesInicial={mesInicial}
               deshabilitado={!editable}
               error={errores.fechaConclusion}
               ayuda="No puede ser antes de la fecha de inicio."
@@ -437,7 +495,7 @@ function Formulario({
         </View>
       </Tarjeta>
 
-      <Tarjeta titulo="4. Población beneficiada *" subtitulo="Número de niñas, niños y adolescentes por sexo y edad">
+      <Tarjeta titulo="6. Población beneficiada *" subtitulo="Número de niñas, niños y adolescentes por sexo y edad">
         <TablaBeneficiarios valores={beneficiarios} onCambiar={setBeneficiarios} deshabilitado={!editable} />
         {errores.beneficiarios ? <Text style={styles.error}>{errores.beneficiarios}</Text> : null}
         <Text style={styles.ayuda}>
@@ -445,7 +503,7 @@ function Formulario({
         </Text>
       </Tarjeta>
 
-      <Tarjeta titulo="5. Comentarios">
+      <Tarjeta titulo="7. Comentarios">
         <Campo
           etiqueta="Comentarios"
           placeholder="Opcional: cualquier dato que ayude a revisar el registro."
@@ -509,15 +567,29 @@ function Formulario({
         </Text>
       </Dialogo>
 
-      <SelectorEstrategia
-        visible={eligiendoEstrategia}
-        estrategias={catalogos.estrategias}
+      <SelectorCatalogo
+        visible={eligiendo === 'estrategia'}
+        titulo={objetivo ? `Estrategias del objetivo ${objetivo.clave}. ${objetivo.nombre}` : 'Elige la estrategia'}
+        items={estrategias}
         valor={estrategiaId}
+        placeholder="Clave o palabra, ej. 1.2 o nutrición"
         onElegir={(v) => {
-          setEstrategiaId(v);
-          setEligiendoEstrategia(false);
+          cambiarEstrategia(v);
+          setEligiendo(null);
         }}
-        onCerrar={() => setEligiendoEstrategia(false)}
+        onCerrar={() => setEligiendo(null)}
+      />
+      <SelectorCatalogo
+        visible={eligiendo === 'accion'}
+        titulo={estrategia ? `Acciones de la estrategia ${estrategia.clave}` : 'Elige la acción puntual'}
+        items={acciones}
+        valor={accionId}
+        placeholder="Clave o palabra, ej. 1.2.3 o vacunación"
+        onElegir={(v) => {
+          setAccionId(v);
+          setEligiendo(null);
+        }}
+        onCerrar={() => setEligiendo(null)}
       />
     </View>
   );
@@ -537,38 +609,92 @@ function Tarjeta({ titulo, subtitulo, children }: { titulo: string; subtitulo?: 
   );
 }
 
-function SelectorEstrategia({
+/** Botón que muestra la opción elegida (clave + texto completo) y abre su lista. */
+function BotonCatalogo({
+  etiqueta,
+  vacio,
+  item,
+  error,
+  deshabilitado,
+  onPress,
+}: {
+  etiqueta: string;
+  vacio: string;
+  item: { clave: string; nombre: string } | null;
+  error?: string;
+  deshabilitado?: boolean;
+  onPress: () => void;
+}) {
+  const nombre = etiqueta.replace(' *', '');
+  return (
+    <View style={styles.campo}>
+      <Text style={styles.etiqueta}>{etiqueta}</Text>
+      <Pressable
+        onPress={onPress}
+        disabled={deshabilitado}
+        accessibilityRole="button"
+        accessibilityLabel={item ? `${nombre} ${item.clave}. Cambiar` : `${nombre}: ${vacio}`}
+        style={[styles.selector, !!error && styles.selectorError, deshabilitado && styles.deshabilitado]}
+      >
+        <Text style={[styles.selectorTexto, !item && styles.placeholder]} numberOfLines={1}>
+          {item ? `${item.clave} — ${item.nombre}` : vacio}
+        </Text>
+        {deshabilitado ? null : <Ionicons name="chevron-down" size={18} color={colors.icon} />}
+      </Pressable>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {item ? (
+        <Text style={styles.cajaGris}>
+          <Text style={styles.negrita}>{item.clave} </Text>
+          {item.nombre}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function SelectorCatalogo({
   visible,
-  estrategias,
+  titulo,
+  items,
   valor,
+  placeholder,
   onElegir,
   onCerrar,
 }: {
   visible: boolean;
-  estrategias: ItemCatalogo[];
+  titulo: string;
+  items: { id: number; clave: string; nombre: string }[];
   valor: number | null;
+  placeholder: string;
   onElegir: (id: number) => void;
   onCerrar: () => void;
 }) {
   const [buscar, setBuscar] = useState('');
-  const q = buscar.trim().toLowerCase();
-  const visibles = estrategias.filter((e) => !q || e.clave.includes(q) || e.nombre.toLowerCase().includes(q));
+  const q = normalizar(buscar.trim());
+  const visibles = items.filter((e) => !q || e.clave.startsWith(q) || normalizar(e.nombre).includes(q));
+  const cerrar = () => {
+    setBuscar('');
+    onCerrar();
+  };
   return (
     <Dialogo
       visible={visible}
-      titulo="Elige la estrategia"
-      ancho={720}
-      onCerrar={onCerrar}
-      pie={<Boton variante="secundario" texto="Cancelar" onPress={onCerrar} />}
+      titulo={titulo}
+      ancho={760}
+      onCerrar={cerrar}
+      pie={<Boton variante="secundario" texto="Cancelar" onPress={cerrar} />}
     >
-      <Campo etiqueta="Buscar" placeholder="Clave o palabra, ej. 1.2 o nutrición" value={buscar} onChangeText={setBuscar} />
+      {items.length > 6 ? <Campo etiqueta="Buscar" placeholder={placeholder} value={buscar} onChangeText={setBuscar} /> : null}
       <View accessibilityRole="radiogroup" style={styles.lista}>
         {visibles.map((e) => {
           const activa = e.id === valor;
           return (
             <Pressable
               key={e.id}
-              onPress={() => onElegir(e.id)}
+              onPress={() => {
+                setBuscar('');
+                onElegir(e.id);
+              }}
               accessibilityRole="radio"
               accessibilityState={{ checked: activa }}
               accessibilityLabel={`${e.clave} ${e.nombre}`}
@@ -579,20 +705,24 @@ function SelectorEstrategia({
             </Pressable>
           );
         })}
-        {visibles.length === 0 ? <Text style={styles.ayuda}>Ninguna estrategia coincide con «{buscar}».</Text> : null}
+        {visibles.length === 0 ? <Text style={styles.ayuda}>Nada coincide con «{buscar}».</Text> : null}
       </View>
     </Dialogo>
   );
 }
 
-function SelectorMunicipios({
-  municipios,
+function SelectorVarios({
+  etiqueta,
+  buscarEtiqueta,
+  items,
   seleccionados,
   onCambiar,
   deshabilitado,
   error,
 }: {
-  municipios: ItemCatalogo[];
+  etiqueta: string;
+  buscarEtiqueta: string;
+  items: ItemCatalogo[];
   seleccionados: number[];
   onCambiar: (ids: number[]) => void;
   deshabilitado?: boolean;
@@ -600,15 +730,17 @@ function SelectorMunicipios({
 }) {
   const [buscar, setBuscar] = useState('');
   const q = normalizar(buscar.trim());
-  const elegidos = municipios.filter((m) => seleccionados.includes(m.id));
+  const elegidos = items.filter((m) => seleccionados.includes(m.id));
   const resultados = q
-    ? municipios.filter((m) => !seleccionados.includes(m.id) && normalizar(m.nombre).includes(q)).slice(0, 8)
+    ? items
+        .filter((m) => !seleccionados.includes(m.id) && (normalizar(m.nombre).includes(q) || normalizar(m.clave ?? '') === q))
+        .slice(0, 8)
     : [];
 
   return (
     <View style={styles.campo}>
       <Text style={styles.etiqueta}>
-        Municipios *{' '}
+        {etiqueta}{' '}
         <Text style={styles.ayuda}>
           ({elegidos.length} {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'})
         </Text>
@@ -635,8 +767,8 @@ function SelectorMunicipios({
       {deshabilitado ? null : (
         <View style={styles.buscador}>
           <Campo
-            etiqueta="Buscar municipio"
-            placeholder={`Escribe para buscar (${municipios.length})`}
+            etiqueta={buscarEtiqueta}
+            placeholder={`Escribe para buscar (${items.length})`}
             value={buscar}
             onChangeText={setBuscar}
             error={error}
@@ -660,7 +792,7 @@ function SelectorMunicipios({
               ))}
             </View>
           ) : q ? (
-            <Text style={styles.ayuda}>Ningún municipio coincide con «{buscar}».</Text>
+            <Text style={styles.ayuda}>Nada coincide con «{buscar}».</Text>
           ) : null}
         </View>
       )}
@@ -765,7 +897,7 @@ const styles = StyleSheet.create({
   selectorTexto: { flex: 1, fontSize: 15, color: colors.text },
   placeholder: { color: colors.placeholder },
   deshabilitado: { backgroundColor: '#F3F3F6', color: colors.textMuted },
-  estrategiaCompleta: {
+  cajaGris: {
     padding: 12,
     borderRadius: radius.control,
     backgroundColor: '#F3F3F6',
@@ -775,6 +907,7 @@ const styles = StyleSheet.create({
   },
   areaCorta: { height: 96, paddingTop: 12, textAlignVertical: 'top' },
   areaLarga: { height: 140, paddingTop: 12, textAlignVertical: 'top' },
+  numero: { maxWidth: 160 },
   fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   mitad: { flexGrow: 1, flexBasis: 220 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -811,7 +944,7 @@ const styles = StyleSheet.create({
   },
   opcionActiva: { borderColor: colors.primary, backgroundColor: '#FCE4EC' },
   opcionPresionada: { backgroundColor: '#F3F3F6' },
-  opcionClave: { width: 36, fontSize: 14, fontWeight: '700', color: colors.text },
+  opcionClave: { minWidth: 44, fontSize: 14, fontWeight: '700', color: colors.text },
   textoActivo: { color: colors.primaryPressed },
   opcionTexto: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.label },
   tablaB: { minWidth: 0 },

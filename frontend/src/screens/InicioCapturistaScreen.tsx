@@ -10,21 +10,32 @@ import { colors } from '../theme';
 
 type Props = { onAbrirCaptura: (inicial: CapturaInicial) => void };
 
+const CONTADOS: Estatus[] = ['BORRADOR', 'ENVIADO', 'EN_REVISION', 'OBSERVADO', 'APROBADO'];
+
 export default function InicioCapturistaScreen({ onAbrirCaptura }: Props) {
   const { usuario, modulos, token } = useSesion();
   const puedeCapturar = modulos.includes('captura');
   const [registros, setRegistros] = useState<Registro[] | null>(null);
+  const [conteos, setConteos] = useState<Partial<Record<Estatus, number>>>({});
   const [hayPeriodo, setHayPeriodo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Los 5 más recientes y, aparte, solo el total de cada estatus (size=1).
   useEffect(() => {
     if (!puedeCapturar || !usuario.secretaria) return;
     let cancelado = false;
-    Promise.all([proespinnaApi.misRegistros(token), proespinnaApi.periodosAbiertos(token)])
-      .then(([r, p]) => {
+    const total = (estatus: Estatus) =>
+      proespinnaApi.misRegistros(token, { estatus, size: 1 }).then((p) => [estatus, p.page.totalElements] as const);
+    Promise.all([
+      proespinnaApi.misRegistros(token, { size: 5 }),
+      proespinnaApi.periodosAbiertos(token),
+      Promise.all(CONTADOS.map(total)),
+    ])
+      .then(([r, p, c]) => {
         if (cancelado) return;
-        setRegistros(r);
+        setRegistros(r.content);
         setHayPeriodo(p.length > 0);
+        setConteos(Object.fromEntries(c));
       })
       .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudieron cargar tus registros.'));
     return () => {
@@ -32,7 +43,8 @@ export default function InicioCapturistaScreen({ onAbrirCaptura }: Props) {
     };
   }, [puedeCapturar, token, usuario.secretaria]);
 
-  const contar = (...e: Estatus[]) => registros?.filter((r) => e.includes(r.estatus)).length;
+  const contar = (...e: Estatus[]) =>
+    registros ? e.reduce((t, x) => t + (conteos[x] ?? 0), 0) : undefined;
   const observados = contar('OBSERVADO') ?? 0;
 
   return (
@@ -76,7 +88,7 @@ export default function InicioCapturistaScreen({ onAbrirCaptura }: Props) {
           <ActivityIndicator style={styles.cargando} color={colors.primary} />
         ) : registros && registros.length > 0 ? (
           <View>
-            {registros.slice(0, 5).map((r, i) => (
+            {registros.map((r, i) => (
               <Pressable
                 key={r.id}
                 onPress={() => onAbrirCaptura({ tipo: 'abrir', id: r.id })}

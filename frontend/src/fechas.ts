@@ -4,6 +4,12 @@ export const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ];
+/** 4 → 'Abril'; vacío si no hay mes. */
+export const nombreMes = (mes: number | null | undefined) => {
+  const n = mes ? MESES[mes - 1] : undefined;
+  return n ? n[0].toUpperCase() + n.slice(1) : mes ? String(mes) : '';
+};
+
 export const DIAS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 
 export type Mes = { anio: number; mes: number }; // mes: 0 = enero

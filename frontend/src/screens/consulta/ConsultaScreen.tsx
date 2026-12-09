@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatearFecha } from '../../api/admin';
-import { DetalleSeguimiento, ESTATUS, Estatus, proespinnaApi, Registro, seguimientoApi } from '../../api/proespinna';
+import { todasLasPaginas } from '../../api/pagina';
+import { DetalleSeguimiento, ESTATUS, Estatus, nombreMes, proespinnaApi, Registro, seguimientoApi } from '../../api/proespinna';
 import { useSesion } from '../../auth/AuthContext';
 import DetalleRegistro, { Historial } from '../../components/DetalleRegistro';
 import { Aviso, Boton, Campo } from '../../components/form';
@@ -26,7 +27,9 @@ export default function ConsultaScreen() {
   useEffect(() => {
     if (!puedeVer) return;
     let cancelado = false;
-    (veTodo ? seguimientoApi.bandeja(token) : proespinnaApi.misRegistros(token))
+    todasLasPaginas((page, size) =>
+      veTodo ? seguimientoApi.bandeja(token, { page, size }) : proespinnaApi.misRegistros(token, { page, size }),
+    )
       .then((r) => !cancelado && setRegistros(r))
       .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudo cargar la consulta.'));
     return () => {
@@ -39,6 +42,7 @@ export default function ConsultaScreen() {
     return {
       secretaria: opciones(r, opcionesDe.secretaria),
       periodo: opciones(r, opcionesDe.periodo),
+      objetivo: opciones(r, opcionesDe.objetivo),
       estrategia: opciones(r, opcionesDe.estrategia),
       municipio: opciones(r, opcionesDe.municipio),
       estatus: opciones(r, (x) => [{ valor: x.estatus, texto: ESTATUS[x.estatus as Estatus].texto }]),
@@ -63,7 +67,16 @@ export default function ConsultaScreen() {
       ),
     },
     { titulo: 'Estrategia', peso: 1.3, render: (r) => <Celda>{r.estrategia.clave}</Celda> },
-    { titulo: 'Periodo', peso: 2, render: (r) => <Celda>{r.periodo.etiqueta}</Celda> },
+    {
+      titulo: 'Periodo',
+      peso: 2,
+      render: (r) => (
+        <View style={styles.dosLineas}>
+          <Celda>{r.periodo.etiqueta}</Celda>
+          {r.mesReportado ? <Celda tenue>{nombreMes(r.mesReportado)}</Celda> : null}
+        </View>
+      ),
+    },
     {
       titulo: 'Cobertura',
       peso: 1.8,
@@ -97,7 +110,7 @@ export default function ConsultaScreen() {
         <>
           <Campo
             etiqueta="Buscar"
-            placeholder="Nombre, acción, descripción, dependencia o quién capturó"
+            placeholder="Nombre, acción, descripción, dependencias asociadas o quién capturó"
             value={filtros.texto}
             onChangeText={cambiar('texto')}
           />
@@ -106,6 +119,7 @@ export default function ConsultaScreen() {
               <Selector etiqueta="Secretaría" todos="Todas" opciones={listas.secretaria} valor={filtros.secretaria} onCambiar={cambiar('secretaria')} />
             ) : null}
             <Selector etiqueta="Periodo" todos="Todos" opciones={listas.periodo} valor={filtros.periodo} onCambiar={cambiar('periodo')} />
+            <Selector etiqueta="Objetivo" todos="Todos" opciones={listas.objetivo} valor={filtros.objetivo} onCambiar={cambiar('objetivo')} />
             <Selector etiqueta="Estrategia" todos="Todas" opciones={listas.estrategia} valor={filtros.estrategia} onCambiar={cambiar('estrategia')} />
             <Selector etiqueta="Municipio" todos="Todos" opciones={listas.municipio} valor={filtros.municipio} onCambiar={cambiar('municipio')} />
             <Selector etiqueta="Estatus" todos="Todos" opciones={listas.estatus} valor={filtros.estatus} onCambiar={cambiar('estatus')} />

@@ -1,11 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatearFecha } from '../../api/admin';
-import { ESTATUS, Estatus, Registro, ResumenSeguimiento, seguimientoApi } from '../../api/proespinna';
+import {
+  ESTATUS,
+  Estatus,
+  nombreMes,
+  Periodo,
+  periodosApi,
+  proespinnaApi,
+  Registro,
+  ResumenSeguimiento,
+  seguimientoApi,
+} from '../../api/proespinna';
+import { ROLES } from '../../auth/types';
 import { useSesion } from '../../auth/AuthContext';
-import { Aviso, Boton, Opciones } from '../../components/form';
+import { Aviso, Boton, Campo, Opciones } from '../../components/form';
+import Paginador from '../../components/Paginador';
+import Selector from '../../components/Selector';
 import Tabla, { Celda, Columna } from '../../components/Tabla';
 import { Encabezado, EstadoVacio } from '../../components/ui';
+import { usePaginado, useDiferido } from '../../hooks/usePaginado';
 import { colors } from '../../theme';
 
 type Filtro = 'ENVIADO' | 'OBSERVADO' | 'APROBADO' | 'TODOS';
@@ -25,48 +39,58 @@ export function textoEstatusRevisor(e: Estatus) {
 type Props = { onAbrir: (id: number) => void; mensaje?: string };
 
 export default function SeguimientoBandejaScreen({ onAbrir, mensaje }: Props) {
-  const { token } = useSesion();
-  const [registros, setRegistros] = useState<Registro[]>([]);
+  const { token, usuario } = useSesion();
   const [resumen, setResumen] = useState<ResumenSeguimiento | null>(null);
-  const [cargando, setCargando] = useState(true);
+  const [secretarias, setSecretarias] = useState<{ valor: string; texto: string }[]>([]);
+  const [periodosCatalogo, setPeriodosCatalogo] = useState<Periodo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('ENVIADO');
-  const [secretariaId, setSecretariaId] = useState(0);
-  const [periodoId, setPeriodoId] = useState(0);
+  const [secretariaId, setSecretariaId] = useState('');
+  const [periodoId, setPeriodoId] = useState('');
+  const [buscar, setBuscar] = useState('');
 
-  const cargar = useCallback(
-    () =>
-      Promise.all([seguimientoApi.bandeja(token), seguimientoApi.resumen(token)])
-        .then(([r, s]) => {
-          setRegistros(r);
-          setResumen(s);
-          setError(null);
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la bandeja.'))
-        .finally(() => setCargando(false)),
-    [token],
-  );
-
+  // Resumen y catálogos de los filtros. Solo el superadmin ve todos los periodos;
+  // el administrador ve los abiertos y los que aparecen en la bandeja.
   useEffect(() => {
-    cargar();
-  }, [cargar]);
+    let cancelado = false;
+    const periodos =
+      usuario.rol === ROLES.SUPERADMINISTRADOR ? periodosApi.listar(token) : proespinnaApi.periodosAbiertos(token);
+    Promise.all([seguimientoApi.resumen(token), proespinnaApi.secretarias(token), periodos.catch((): Periodo[] => [])])
+      .then(([s, sec, p]) => {
+        if (cancelado) return;
+        setResumen(s);
+        setSecretarias(sec.map((x) => ({ valor: String(x.id), texto: x.nombre })));
+        setPeriodosCatalogo(p);
+      })
+      .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudo cargar el resumen.'));
+    return () => {
+      cancelado = true;
+    };
+  }, [token, usuario.rol]);
 
-  // El administrador no puede consultar las listas de secretarías y periodos;
-  // se toman de los mismos registros de la bandeja.
-  const secretarias = useMemo(
-    () => unicos(registros.map((r): [number, string] => [r.secretaria.id, r.secretaria.nombre])),
-    [registros],
+  // El filtro y la paginación los hace el backend.
+  const q = useDiferido(buscar.trim());
+  const pedir = useCallback(
+    (page: number) =>
+      seguimientoApi.bandeja(token, {
+        page,
+        size: 10,
+        q,
+        estatus: filtro === 'TODOS' ? undefined : filtro,
+        secretariaId: secretariaId ? Number(secretariaId) : undefined,
+        periodoId: periodoId ? Number(periodoId) : undefined,
+      }),
+    [token, q, filtro, secretariaId, periodoId],
   );
+  const lista = usePaginado(pedir);
+
   const periodos = useMemo(
-    () => unicos(registros.map((r): [number, string] => [r.periodo.id, r.periodo.etiqueta])),
-    [registros],
-  );
-
-  const visibles = registros.filter(
-    (r) =>
-      (filtro === 'TODOS' || r.estatus === filtro || (filtro === 'ENVIADO' && r.estatus === 'EN_REVISION')) &&
-      (!secretariaId || r.secretaria.id === secretariaId) &&
-      (!periodoId || r.periodo.id === periodoId),
+    () =>
+      unicos([
+        ...periodosCatalogo.map((p): [number, string] => [p.id, p.etiqueta]),
+        ...lista.filas.map((r): [number, string] => [r.periodo.id, r.periodo.etiqueta]),
+      ]).map((o) => ({ valor: String(o.valor), texto: o.texto })),
+    [periodosCatalogo, lista.filas],
   );
 
   const columnas: Columna<Registro>[] = [
@@ -78,7 +102,8 @@ export default function SeguimientoBandejaScreen({ onAbrir, mensaje }: Props) {
         <View style={styles.dosLineas}>
           <Celda fuerte>{r.nombreActividad}</Celda>
           <Celda tenue>
-            {r.periodo.etiqueta} · por {r.creadoPor}
+            {r.periodo.etiqueta}
+            {r.mesReportado ? ` (${nombreMes(r.mesReportado)})` : ''} · por {r.creadoPor}
           </Celda>
         </View>
       ),
@@ -116,7 +141,7 @@ export default function SeguimientoBandejaScreen({ onAbrir, mensaje }: Props) {
       />
 
       {mensaje ? <Aviso tono="exito" texto={mensaje} /> : null}
-      {error ? <Aviso tono="error" texto={error} /> : null}
+      {error || lista.error ? <Aviso tono="error" texto={(error ?? lista.error)!} /> : null}
 
       <View style={styles.tarjetas}>
         <Contador titulo="Por revisar" valor={resumen?.porRevisar} color="#1D4ED8" activo={filtro === 'ENVIADO'} onPress={() => setFiltro('ENVIADO')} />
@@ -132,33 +157,25 @@ export default function SeguimientoBandejaScreen({ onAbrir, mensaje }: Props) {
           onCambiar={setFiltro}
           opciones={(['ENVIADO', 'OBSERVADO', 'APROBADO', 'TODOS'] as Filtro[]).map((f) => ({ valor: f, texto: f === 'TODOS' ? 'Todos' : TITULO[f] }))}
         />
-        {secretarias.length > 1 ? (
-          <Opciones<number>
-            etiqueta="Secretaría"
-            valor={secretariaId}
-            onCambiar={setSecretariaId}
-            opciones={[{ valor: 0, texto: 'Todas' }, ...secretarias]}
-          />
-        ) : null}
-        {periodos.length > 1 ? (
-          <Opciones<number>
-            etiqueta="Periodo"
-            valor={periodoId}
-            onCambiar={setPeriodoId}
-            opciones={[{ valor: 0, texto: 'Todos' }, ...periodos]}
-          />
-        ) : null}
+      </View>
+      <View style={styles.filtros}>
+        <View style={styles.buscar}>
+          <Campo etiqueta="Buscar" placeholder="Nombre, descripción o acción puntual" value={buscar} onChangeText={setBuscar} />
+        </View>
+        <Selector etiqueta="Secretaría" todos="Todas" opciones={secretarias} valor={secretariaId} onCambiar={setSecretariaId} />
+        <Selector etiqueta="Periodo" todos="Todos" opciones={periodos} valor={periodoId} onCambiar={setPeriodoId} />
       </View>
 
       <Text style={styles.tituloTabla} accessibilityRole="header">
-        {TITULO[filtro]} ({visibles.length})
+        {TITULO[filtro]}
+        {lista.info ? ` (${lista.info.totalElements})` : ''}
       </Text>
-      {cargando ? (
+      {lista.primeraCarga ? (
         <ActivityIndicator style={styles.cargando} color={colors.primary} />
       ) : (
         <Tabla
           columnas={columnas}
-          filas={visibles}
+          filas={lista.filas}
           clave={(r) => r.id}
           anchoMinimo={960}
           vacio={
@@ -174,6 +191,7 @@ export default function SeguimientoBandejaScreen({ onAbrir, mensaje }: Props) {
           }
         />
       )}
+      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} />
       <Text style={styles.nota}>Los borradores no aparecen aquí hasta que la secretaría los envía.</Text>
     </>
   );
@@ -236,7 +254,8 @@ const styles = StyleSheet.create({
   contadorActivo: { borderColor: colors.primary },
   contadorTitulo: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   contadorValor: { fontSize: 32, fontWeight: '700', color: colors.text },
-  filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },
+  filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' },
+  buscar: { flexGrow: 2, flexBasis: 280 },
   tituloTabla: { fontSize: 17, fontWeight: '700', color: colors.text },
   dosLineas: { gap: 2 },
   pastilla: { alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { BENEFICIARIOS_VACIOS, ESTATUS, Registro, seguimientoApi } from '../../api/proespinna';
+import { todasLasPaginas } from '../../api/pagina';
 import { useSesion } from '../../auth/AuthContext';
 import { TablaPoblacion } from '../../components/DetalleRegistro';
 import { Aviso, Boton, Opciones } from '../../components/form';
@@ -26,8 +27,7 @@ export default function ReportesScreen() {
   useEffect(() => {
     if (!puedeVer) return;
     let cancelado = false;
-    seguimientoApi
-      .bandeja(token)
+    todasLasPaginas((page, size) => seguimientoApi.bandeja(token, { page, size }))
       .then((r) => !cancelado && setRegistros(r))
       .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudieron cargar los reportes.'));
     return () => {
@@ -43,6 +43,8 @@ export default function ReportesScreen() {
       incluidos,
       poblacion: sumarBeneficiarios(incluidos, BENEFICIARIOS_VACIOS),
       nna: incluidos.reduce((t, x) => t + x.totalNna, 0),
+      actividades: incluidos.reduce((t, x) => t + (x.numeroActividades ?? 1), 0),
+      objetivos: agrupar(incluidos, opcionesDe.objetivo),
       secretarias: agrupar(incluidos, opcionesDe.secretaria),
       estrategias: agrupar(incluidos, opcionesDe.estrategia),
       coberturas: agrupar(incluidos, (x) => [
@@ -116,11 +118,12 @@ export default function ReportesScreen() {
             <>
               <Indicadores>
                 <Indicador titulo="NNA beneficiados" valor={r.nna} />
-                <Indicador titulo="Acciones" valor={r.incluidos.length} />
+                <Indicador titulo="Registros" valor={r.incluidos.length} />
+                <Indicador titulo="Actividades realizadas" valor={r.actividades} />
                 <Indicador titulo="Secretarías" valor={r.secretarias.length} />
-                <Indicador titulo="Estrategias atendidas" valor={r.estrategias.length} />
               </Indicadores>
               <Text style={styles.nota}>
+                «Actividades realizadas» suma el número de jornadas, talleres, campañas, cursos o pláticas de cada registro.
                 Una misma niña, niño o adolescente puede contarse más de una vez si participó en varias acciones.
               </Text>
               <Seccion titulo="NNA por sexo y edad">
@@ -128,6 +131,7 @@ export default function ReportesScreen() {
                   <TablaPoblacion valores={r.poblacion} total={r.nna} />
                 </View>
               </Seccion>
+              <TablaGrupos titulo="Por objetivo prioritario" columna="Objetivo" filas={r.objetivos} />
               <TablaGrupos titulo="Por secretaría" columna="Secretaría" filas={r.secretarias} />
               <TablaGrupos titulo="Por estrategia" columna="Estrategia" filas={r.estrategias} />
               <TablaGrupos titulo="Por cobertura" columna="Cobertura" filas={r.coberturas} />

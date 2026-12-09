@@ -1,29 +1,50 @@
 import { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatearFecha } from '../api/admin';
-import { Beneficiarios, EDADES, ESTATUS, Estatus, FILAS_BENEFICIARIOS, HistorialItem, isoADmy, Registro } from '../api/proespinna';
+import { Beneficiarios, EDADES, ESTATUS, Estatus, FILAS_BENEFICIARIOS, HistorialItem, isoADmy, nombreMes, Registro } from '../api/proespinna';
 import { colors } from '../theme';
 
 /** Registro PROESPINNA en solo lectura (lo usa el revisor). */
 export default function DetalleRegistro({ registro: r }: { registro: Registro }) {
   return (
     <View style={styles.gap}>
-      <Bloque titulo="1. Periodo y estrategia">
-        <Dato etiqueta="Periodo">{r.periodo.etiqueta}</Dato>
+      <Bloque titulo="1. Periodo">
+        <Dato etiqueta="Periodo">
+          {r.periodo.etiqueta}
+          {r.mesReportado ? ` · mes reportado: ${nombreMes(r.mesReportado)}` : ''}
+        </Dato>
+      </Bloque>
+
+      <Bloque titulo="2. Objetivo, estrategia y acción puntual">
+        {r.objetivo ? (
+          <Dato etiqueta="Objetivo prioritario">
+            {r.objetivo.clave}. {r.objetivo.nombre}
+          </Dato>
+        ) : null}
         <Dato etiqueta="Estrategia">
           <Text style={styles.negrita}>{r.estrategia.clave} </Text>
           {r.estrategia.nombre}
         </Dato>
-        {r.dependenciaAsociada ? <Dato etiqueta="Dependencia asociada">{r.dependenciaAsociada}</Dato> : null}
-      </Bloque>
-
-      <Bloque titulo="2. Acción realizada">
-        <Dato etiqueta="Programa o actividad">{r.nombreActividad}</Dato>
         <Dato etiqueta="Acción puntual">{r.accionPuntual}</Dato>
-        <Dato etiqueta="Descripción">{r.descripcion}</Dato>
       </Bloque>
 
-      <Bloque titulo="3. Cobertura y fechas">
+      <Bloque titulo="3. Acción realizada">
+        <Dato etiqueta="Programa o actividad">{r.nombreActividad}</Dato>
+        <Dato etiqueta="Descripción">{r.descripcion}</Dato>
+        <Dato etiqueta="Número de actividades">{(r.numeroActividades ?? 1).toLocaleString('es-MX')}</Dato>
+      </Bloque>
+
+      <Bloque titulo="4. Dependencias asociadas">
+        {r.asociadas?.length ? (
+          <Dato etiqueta="Del catálogo">{r.asociadas.map((a) => a.nombre).join('; ')}</Dato>
+        ) : null}
+        {r.otrasAsociadas ? <Dato etiqueta="Otros">{r.otrasAsociadas}</Dato> : null}
+        {!r.asociadas?.length && !r.otrasAsociadas ? (
+          <Text style={styles.valor}>{r.dependenciaAsociada ?? 'No aplica'}</Text>
+        ) : null}
+      </Bloque>
+
+      <Bloque titulo="5. Cobertura y fechas">
         <Dato etiqueta="Cobertura">
           {r.cobertura === 'ESTATAL'
             ? 'Estatal (todo el estado de Puebla)'
@@ -34,12 +55,12 @@ export default function DetalleRegistro({ registro: r }: { registro: Registro })
         </Dato>
       </Bloque>
 
-      <Bloque titulo="4. Población beneficiada">
+      <Bloque titulo="6. Población beneficiada">
         <TablaPoblacion valores={r.beneficiarios} total={r.totalNna} />
       </Bloque>
 
       {r.comentarios ? (
-        <Bloque titulo="5. Comentarios de la secretaría">
+        <Bloque titulo="7. Comentarios de la secretaría">
           <Text style={styles.valor}>{r.comentarios}</Text>
         </Bloque>
       ) : null}

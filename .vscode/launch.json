@@ -3,6 +3,13 @@
   "configurations": [
     {
       "type": "java",
+      "name": "Application",
+      "request": "launch",
+      "mainClass": "com.sippina.gob.mx.Application",
+      "projectName": "com.sippina-.gob.mx"
+    },
+    {
+      "type": "java",
       "name": "Backend SIPINNA",
       "request": "launch",
       "mainClass": "com.sippina.gob.mx.Application",

@@ -1,9 +1,17 @@
 import { api } from './client';
+import { nombreMes } from '../fechas';
+import { Pagina, ParamsPagina, query } from './pagina';
 
 // Formato PROESPINNA (permiso CAPTURAR) y catálogos (cualquier sesión).
 // Tipos iguales a los DTO del backend.
 
 export type ItemCatalogo = { id: number; clave: string; nombre: string };
+
+/** Objetivo prioritario (1 Supervivencia … 4 Participación) con sus estrategias. */
+export type Objetivo = { id: number; clave: string; nombre: string; descripcion: string; estrategias: ItemCatalogo[] };
+
+/** Acción puntual oficial (1.1.1 … 4.6.6); nombre = descripción completa. */
+export type AccionPuntual = { id: number; clave: string; nombre: string; estrategiaId: number; estrategiaClave: string };
 
 export type Periodo = {
   id: number;
@@ -36,11 +44,21 @@ export type Registro = {
   estatus: Estatus;
   secretaria: ItemCatalogo;
   periodo: Periodo;
+  /** 1 a 12; null en registros anteriores al formato 2026. */
+  mesReportado: number | null;
+  objetivo: ItemCatalogo | null;
   estrategia: ItemCatalogo;
-  dependenciaAsociada: string | null;
+  /** null en registros anteriores al catálogo de acciones. */
+  accionPuntualId: number | null;
+  /** "clave + descripción" de la acción puntual. */
   accionPuntual: string;
+  /** Texto legible: asociadas del catálogo + "Otros"; null = no aplica. */
+  dependenciaAsociada: string | null;
+  asociadas: ItemCatalogo[];
+  otrasAsociadas: string | null;
   nombreActividad: string;
   descripcion: string;
+  numeroActividades: number;
   cobertura: Cobertura;
   municipios: ItemCatalogo[];
   fechaInicio: string; // AAAA-MM-DD
@@ -68,11 +86,15 @@ export type HistorialItem = {
 
 export type RegistroDatos = {
   periodoId: number;
+  mesReportado: number;
   estrategiaId: number;
-  dependenciaAsociada: string | null;
-  accionPuntual: string;
+  accionPuntualId: number;
+  /** Vacío = "No aplica". */
+  asociadaIds: number[];
+  otrasAsociadas: string | null;
   nombreActividad: string;
   descripcion: string;
+  numeroActividades: number;
   cobertura: Cobertura;
   municipioIds: number[];
   fechaInicio: string;
@@ -81,16 +103,28 @@ export type RegistroDatos = {
   comentarios: string | null;
 };
 
+/** Filtros de mis registros y de la bandeja. q busca en nombre, descripción y acción puntual. */
+export type FiltrosRegistros = ParamsPagina & {
+  periodoId?: number;
+  estatus?: Estatus;
+  q?: string;
+  /** Solo en la bandeja. */
+  secretariaId?: number;
+};
+
 const BASE = '/api/proespinna/registros';
 
 export const proespinnaApi = {
-  estrategias: (token: string) => api<ItemCatalogo[]>('/api/catalogos/estrategias?programa=PROESPINNA', { token }),
+  /** Los 4 objetivos con sus estrategias. */
+  objetivos: (token: string) => api<Objetivo[]>('/api/catalogos/objetivos', { token }),
+  /** Las 145 acciones puntuales (el formulario filtra por estrategia). */
+  acciones: (token: string) => api<AccionPuntual[]>('/api/catalogos/acciones-puntuales', { token }),
   municipios: (token: string) => api<ItemCatalogo[]>('/api/catalogos/municipios', { token }),
   /** Secretarías activas (solo siglas y nombre). */
   secretarias: (token: string) => api<ItemCatalogo[]>('/api/catalogos/secretarias', { token }),
   periodosAbiertos: (token: string) => api<Periodo[]>('/api/catalogos/periodos-abiertos', { token }),
 
-  misRegistros: (token: string) => api<Registro[]>(BASE, { token }),
+  misRegistros: (token: string, f: FiltrosRegistros = {}) => api<Pagina<Registro>>(`${BASE}${query(f)}`, { token }),
   obtener: (token: string, id: number) => api<Registro>(`${BASE}/${id}`, { token }),
   crear: (token: string, datos: RegistroDatos) => api<Registro>(BASE, { method: 'POST', body: datos, token }),
   editar: (token: string, id: number, datos: RegistroDatos) =>
@@ -113,7 +147,8 @@ export type ResumenSeguimiento = {
 
 export const seguimientoApi = {
   /** Registros enviados de todas las secretarías (sin borradores), los más recientes primero. */
-  bandeja: (token: string) => api<Registro[]>('/api/seguimiento/registros', { token }),
+  bandeja: (token: string, f: FiltrosRegistros = {}) =>
+    api<Pagina<Registro>>(`/api/seguimiento/registros${query(f)}`, { token }),
   detalle: (token: string, id: number) => api<DetalleSeguimiento>(`/api/seguimiento/registros/${id}`, { token }),
   resumen: (token: string) => api<ResumenSeguimiento>('/api/seguimiento/resumen', { token }),
   aprobar: (token: string, id: number, comentario: string | null) =>
@@ -166,6 +201,11 @@ export const BENEFICIARIOS_VACIOS: Beneficiarios = {
   adolescentesHombres12a14: 0,
   adolescentesHombres15a17: 0,
 };
+
+/** Los 3 meses del trimestre: T1 = 1-3, T2 = 4-6, T3 = 7-9, T4 = 10-12. */
+export const mesesDelTrimestre = (trimestre: number) => [0, 1, 2].map((i) => (trimestre - 1) * 3 + 1 + i);
+
+export { nombreMes };
 
 export const EDADES = ['0 a 5', '6 a 8', '9 a 11', '12 a 14', '15 a 17'] as const;
 

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { adminApi, Secretaria } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Boton, Campo, Dialogo, Opciones, Pastilla } from '../../components/form';
+import Paginador from '../../components/Paginador';
 import Tabla, { Celda, Columna } from '../../components/Tabla';
 import { EstadoVacio } from '../../components/ui';
+import { usePaginado, useDiferido } from '../../hooks/usePaginado';
 import { colors } from '../../theme';
 
 type Modal =
@@ -14,52 +16,36 @@ type Modal =
   | { tipo: 'desactivar'; secretaria: Secretaria }
   | null;
 
-type FiltroAsignacion = 'todas' | 'con' | 'sin';
 type FiltroEstado = 'todas' | 'activas' | 'inactivas';
 
 export default function SecretariasTab() {
   const { token } = useSesion();
-  const [secretarias, setSecretarias] = useState<Secretaria[]>([]);
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
-  const [filtroAsignacion, setFiltroAsignacion] = useState<FiltroAsignacion>('todas');
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('todas');
   const [modal, setModal] = useState<Modal>(null);
   const [cambiandoEstado, setCambiandoEstado] = useState<number | null>(null);
 
-  const cargar = useCallback(
-    () =>
-      adminApi
-        .secretarias(token)
-        .then((s) => {
-          setSecretarias(s);
-          setError(null);
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la lista.'))
-        .finally(() => setCargando(false)),
-    [token],
+  // El filtro y la paginación los hace el backend.
+  const q = useDiferido(buscar.trim());
+  const pedir = useCallback(
+    (page: number) =>
+      adminApi.secretarias(token, {
+        page,
+        size: 10,
+        q,
+        activo: filtroEstado === 'todas' ? undefined : filtroEstado === 'activas',
+      }),
+    [token, q, filtroEstado],
   );
+  const lista = usePaginado(pedir);
 
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
-
-  const visibles = useMemo(() => {
-    const q = buscar.trim().toLowerCase();
-    return secretarias.filter(
-      (s) =>
-        (!q || s.nombre.toLowerCase().includes(q) || s.siglas.toLowerCase().includes(q)) &&
-        (filtroAsignacion === 'todas' || (filtroAsignacion === 'con') === !!s.usuarioAsignado) &&
-        (filtroEstado === 'todas' || (filtroEstado === 'activas') === s.activo),
-    );
-  }, [secretarias, buscar, filtroAsignacion, filtroEstado]);
-
-  const terminado = async (mensaje: string) => {
+  const terminado = (mensaje: string) => {
     setModal(null);
     setExito(mensaje);
-    await cargar();
+    setError(null);
+    lista.recargar();
   };
 
   const cambiarEstado = async (s: Secretaria, activo: boolean) => {
@@ -132,16 +118,6 @@ export default function SecretariasTab() {
         <Boton texto="Nueva secretaría" icono="add" onPress={() => { setExito(null); setModal({ tipo: 'nueva' }); }} />
       </View>
       <View style={styles.filtros}>
-        <Opciones<FiltroAsignacion>
-          etiqueta="Capturista"
-          valor={filtroAsignacion}
-          onCambiar={setFiltroAsignacion}
-          opciones={[
-            { valor: 'todas', texto: 'Todas' },
-            { valor: 'con', texto: 'Con capturista' },
-            { valor: 'sin', texto: 'Sin asignar' },
-          ]}
-        />
         <Opciones<FiltroEstado>
           etiqueta="Estado"
           valor={filtroEstado}
@@ -155,14 +131,14 @@ export default function SecretariasTab() {
       </View>
 
       {exito ? <Aviso tono="exito" texto={exito} /> : null}
-      {error ? <Aviso tono="error" texto={error} /> : null}
+      {error || lista.error ? <Aviso tono="error" texto={(error ?? lista.error)!} /> : null}
 
-      {cargando ? (
+      {lista.primeraCarga ? (
         <ActivityIndicator style={styles.cargando} color={colors.primary} />
       ) : (
         <Tabla
           columnas={columnas}
-          filas={visibles}
+          filas={lista.filas}
           clave={(s) => s.id}
           anchoMinimo={780}
           atenuar={(s) => !s.activo}
@@ -171,6 +147,7 @@ export default function SecretariasTab() {
           }
         />
       )}
+      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['secretaría', 'secretarías']} />
       <Text style={styles.nota}>Una secretaría inactiva no se puede asignar a un capturista nuevo.</Text>
 
       {modal?.tipo === 'nueva' || modal?.tipo === 'editar' ? (

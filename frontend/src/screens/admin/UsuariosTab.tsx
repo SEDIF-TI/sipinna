@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { adminApi, formatearFecha, Secretaria, UsuarioAdmin } from '../../api/admin';
 import { ApiError } from '../../api/client';
+import { todasLasPaginas } from '../../api/pagina';
 import { useSesion } from '../../auth/AuthContext';
 import { nombreDelRol, ROLES } from '../../auth/types';
 import { Aviso, Boton, Campo, Dialogo, Opciones, Pastilla } from '../../components/form';
+import Paginador from '../../components/Paginador';
 import Tabla, { Celda, Columna } from '../../components/Tabla';
 import { EstadoVacio } from '../../components/ui';
+import { usePaginado, useDiferido } from '../../hooks/usePaginado';
 import { colors } from '../../theme';
 
 type Modal =
@@ -19,10 +22,8 @@ type FiltroEstado = 'todos' | 'activos' | 'inactivos';
 
 export default function UsuariosTab() {
   const { token, usuario: yo } = useSesion();
-  const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
   const [secretarias, setSecretarias] = useState<Secretaria[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
@@ -31,38 +32,43 @@ export default function UsuariosTab() {
   const [modal, setModal] = useState<Modal>(null);
   const [cambiandoEstado, setCambiandoEstado] = useState<number | null>(null);
 
-  const cargar = useCallback(
+  // El filtro y la paginación los hace el backend.
+  const q = useDiferido(buscar.trim());
+  const pedir = useCallback(
+    (page: number) =>
+      adminApi.usuarios(token, {
+        page,
+        size: 10,
+        q,
+        rol: filtroRol === 'TODOS' ? undefined : filtroRol,
+        activo: filtroEstado === 'todos' ? undefined : filtroEstado === 'activos',
+      }),
+    [token, q, filtroRol, filtroEstado],
+  );
+  const lista = usePaginado(pedir);
+
+  // Roles y todas las secretarías (para el formulario).
+  const cargarCatalogos = useCallback(
     () =>
-      Promise.all([adminApi.usuarios(token), adminApi.secretarias(token), adminApi.roles(token)])
-        .then(([u, s, r]) => {
-          setUsuarios(u);
+      Promise.all([todasLasPaginas((page, size) => adminApi.secretarias(token, { page, size })), adminApi.roles(token)])
+        .then(([s, r]) => {
           setSecretarias(s);
           setRoles(r);
-          setError(null);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la lista.'))
-        .finally(() => setCargando(false)),
+        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los roles y secretarías.')),
     [token],
   );
 
   useEffect(() => {
-    cargar();
-  }, [cargar]);
-
-  const visibles = useMemo(() => {
-    const q = buscar.trim().toLowerCase();
-    return usuarios.filter(
-      (u) =>
-        (!q || u.username.toLowerCase().includes(q) || u.correo.toLowerCase().includes(q)) &&
-        (filtroRol === 'TODOS' || u.rol === filtroRol) &&
-        (filtroEstado === 'todos' || (filtroEstado === 'activos') === u.activo),
-    );
-  }, [usuarios, buscar, filtroRol, filtroEstado]);
+    cargarCatalogos();
+  }, [cargarCatalogos]);
 
   const terminado = async (mensaje: string) => {
     setModal(null);
     setExito(mensaje);
-    await cargar();
+    setError(null);
+    lista.recargar();
+    await cargarCatalogos();
   };
 
   const cambiarEstado = async (u: UsuarioAdmin, activo: boolean) => {
@@ -162,14 +168,14 @@ export default function UsuariosTab() {
       </View>
 
       {exito ? <Aviso tono="exito" texto={exito} /> : null}
-      {error ? <Aviso tono="error" texto={error} /> : null}
+      {error || lista.error ? <Aviso tono="error" texto={(error ?? lista.error)!} /> : null}
 
-      {cargando ? (
+      {lista.primeraCarga ? (
         <ActivityIndicator style={styles.cargando} color={colors.primary} />
       ) : (
         <Tabla
           columnas={columnas}
-          filas={visibles}
+          filas={lista.filas}
           clave={(u) => u.id}
           anchoMinimo={900}
           atenuar={(u) => !u.activo}
@@ -178,6 +184,7 @@ export default function UsuariosTab() {
           }
         />
       )}
+      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['usuario', 'usuarios']} />
       <Text style={styles.nota}>No puedes cambiar tu propio rol ni desactivar tu propia cuenta.</Text>
 
       {modal?.tipo === 'nuevo' || modal?.tipo === 'editar' ? (

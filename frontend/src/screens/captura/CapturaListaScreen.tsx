@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { formatearFecha } from '../../api/admin';
-import { ESTATUS, Estatus, isoADmy, Periodo, proespinnaApi, Registro } from '../../api/proespinna';
+import { ESTATUS, Estatus, isoADmy, nombreMes, Periodo, proespinnaApi, Registro } from '../../api/proespinna';
 import { useSesion } from '../../auth/AuthContext';
 import { ROLES } from '../../auth/types';
-import { Aviso, Boton, Dialogo, Opciones } from '../../components/form';
+import { Aviso, Boton, Campo, Dialogo, Opciones } from '../../components/form';
+import Paginador from '../../components/Paginador';
 import Tabla, { Celda, Columna } from '../../components/Tabla';
 import { Encabezado, EstadoVacio } from '../../components/ui';
+import { usePaginado, useDiferido } from '../../hooks/usePaginado';
 import { colors } from '../../theme';
 
 type Props = {
@@ -21,43 +23,50 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
   const { token, usuario } = useSesion();
   // Sin secretaría el backend rechaza la captura: no se piden los registros.
   const sinSecretaria = !usuario.secretaria;
-  const [registros, setRegistros] = useState<Registro[]>([]);
-  const [periodos, setPeriodos] = useState<Periodo[]>([]);
-  const [cargando, setCargando] = useState(!sinSecretaria);
+  const [periodos, setPeriodos] = useState<Periodo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(mensaje ?? null);
   const [filtro, setFiltro] = useState<Filtro>('TODOS');
   const [periodoId, setPeriodoId] = useState<number | 0>(0);
+  const [buscar, setBuscar] = useState('');
   const [eliminar, setEliminar] = useState<Registro | null>(null);
   const [eliminando, setEliminando] = useState(false);
 
-  const cargar = useCallback(
-    () =>
-      Promise.all([proespinnaApi.misRegistros(token), proespinnaApi.periodosAbiertos(token)])
-        .then(([r, p]) => {
-          setRegistros(r);
-          setPeriodos(p);
-          setError(null);
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'No se pudieron cargar los registros.'))
-        .finally(() => setCargando(false)),
-    [token],
-  );
-
   useEffect(() => {
-    if (!sinSecretaria) cargar();
-  }, [cargar, sinSecretaria]);
+    if (sinSecretaria) return;
+    let cancelado = false;
+    proespinnaApi
+      .periodosAbiertos(token)
+      .then((p) => !cancelado && setPeriodos(p))
+      .catch((e) => !cancelado && setError(e instanceof Error ? e.message : 'No se pudieron cargar los periodos.'));
+    return () => {
+      cancelado = true;
+    };
+  }, [sinSecretaria, token]);
 
-  // Periodos que aparecen en los registros (abiertos o no) para el filtro.
+  // El filtro y la paginación los hace el backend.
+  const q = useDiferido(buscar.trim());
+  const pedir = useCallback(
+    (page: number) =>
+      proespinnaApi.misRegistros(token, {
+        page,
+        size: 10,
+        q,
+        estatus: filtro === 'TODOS' ? undefined : filtro,
+        periodoId: periodoId || undefined,
+      }),
+    [token, q, filtro, periodoId],
+  );
+  const lista = usePaginado(sinSecretaria ? null : pedir);
+  const hayFiltros = filtro !== 'TODOS' || !!periodoId || !!q;
+
+  // Periodos abiertos + los que aparecen en la página (pueden estar cerrados).
   const periodosFiltro = useMemo(() => {
     const m = new Map<number, string>();
-    registros.forEach((r) => m.set(r.periodo.id, r.periodo.etiqueta));
+    (periodos ?? []).forEach((p) => m.set(p.id, p.etiqueta));
+    lista.filas.forEach((r) => m.set(r.periodo.id, r.periodo.etiqueta));
     return [...m.entries()].map(([valor, texto]) => ({ valor, texto }));
-  }, [registros]);
-
-  const visibles = registros.filter(
-    (r) => (filtro === 'TODOS' || r.estatus === filtro) && (!periodoId || r.periodo.id === periodoId),
-  );
+  }, [periodos, lista.filas]);
 
   const confirmarEliminar = async () => {
     if (!eliminar) return;
@@ -66,7 +75,7 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
       await proespinnaApi.eliminar(token, eliminar.id);
       setExito('Se eliminó el borrador.');
       setEliminar(null);
-      await cargar();
+      lista.recargar();
     } catch (e) {
       setEliminar(null);
       setError(e instanceof Error ? e.message : 'No se pudo eliminar.');
@@ -91,7 +100,16 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
       ),
     },
     { titulo: 'Estrategia', peso: 1.2, render: (r) => <Celda>{r.estrategia.clave}</Celda> },
-    { titulo: 'Periodo', peso: 2, render: (r) => <Celda>{r.periodo.etiqueta}</Celda> },
+    {
+      titulo: 'Periodo',
+      peso: 2,
+      render: (r) => (
+        <View style={styles.dosLineas}>
+          <Celda>{r.periodo.etiqueta}</Celda>
+          {r.mesReportado ? <Celda tenue>{nombreMes(r.mesReportado)}</Celda> : null}
+        </View>
+      ),
+    },
     { titulo: 'NNA', peso: 1, alinear: 'derecha', render: (r) => <Celda>{r.totalNna}</Celda> },
     {
       titulo: 'Estatus',
@@ -146,13 +164,13 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
         titulo="Captura PROESPINNA"
         subtitulo="Acciones de tu secretaría a favor de niñas, niños y adolescentes, por trimestre."
         accion={
-          usuario.secretaria && periodos.length > 0 ? (
+          usuario.secretaria && periodos && periodos.length > 0 ? (
             <Boton texto="Nuevo registro" icono="add" onPress={onNuevo} />
           ) : null
         }
       />
 
-      {!cargando ? (
+      {periodos ? (
         periodos.length > 0 ? (
           <Aviso
             tono="exito"
@@ -163,8 +181,11 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
         )
       ) : null}
       {exito ? <Aviso tono="exito" texto={exito} /> : null}
-      {error ? <Aviso tono="error" texto={error} /> : null}
+      {error || lista.error ? <Aviso tono="error" texto={(error ?? lista.error)!} /> : null}
 
+      <View style={styles.buscar}>
+        <Campo etiqueta="Buscar" placeholder="Nombre, descripción o acción puntual" value={buscar} onChangeText={setBuscar} />
+      </View>
       <View style={styles.filtros}>
         <Opciones<Filtro>
           etiqueta="Estatus"
@@ -185,27 +206,28 @@ export default function CapturaListaScreen({ onNuevo, onAbrir, mensaje }: Props)
         ) : null}
       </View>
 
-      {cargando ? (
+      {lista.primeraCarga ? (
         <ActivityIndicator style={styles.cargando} color={colors.primary} />
       ) : (
         <Tabla
           columnas={columnas}
-          filas={visibles}
+          filas={lista.filas}
           clave={(r) => r.id}
           anchoMinimo={900}
           vacio={
             <EstadoVacio
               icono="create-outline"
-              titulo={registros.length ? 'Sin resultados' : 'Aún no tienes registros'}
+              titulo={hayFiltros ? 'Sin resultados' : 'Aún no tienes registros'}
               texto={
-                registros.length
-                  ? 'Ningún registro coincide con los filtros.'
+                hayFiltros
+                  ? 'Ningún registro coincide con la búsqueda o los filtros.'
                   : 'Usa «Nuevo registro» para capturar la primera acción de tu secretaría.'
               }
             />
           }
         />
       )}
+      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} />
       <Text style={styles.nota}>
         Solo puedes editar los registros en Borrador u Observado, y eliminar los que están en Borrador.
       </Text>
@@ -236,6 +258,7 @@ const styles = StyleSheet.create({
   pastilla: { alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
   pastillaTexto: { fontSize: 12, fontWeight: '600' },
   filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },
+  buscar: { maxWidth: 520 },
   cargando: { paddingVertical: 48 },
   nota: { fontSize: 13, color: colors.textMuted },
   texto: { fontSize: 15, lineHeight: 23, color: colors.textMuted },
