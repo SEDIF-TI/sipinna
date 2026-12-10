@@ -2,6 +2,7 @@ package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.catalogo.Municipio;
 import com.sippina.gob.mx.comun.Cobertura;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.especial.BeneficiarioEdad;
 import com.sippina.gob.mx.especial.RegistroEspecial;
 import com.sippina.gob.mx.especial.Sexo;
@@ -34,7 +35,7 @@ import static com.sippina.gob.mx.reporte.ExcelComun.*;
  *   O-Z Niñas 0-11 | AA-AF Adolescentes mujeres 12-17 | AG-AR Niños 0-11 | AS-AX Adolescentes hombres 12-17
  *   AY Total de NNA (=SUM(O:AX)) | AZ Comentarios
  *
- * Hojas: Seguimiento, Totales por instancia y Filtros.
+ * Hojas: Seguimiento, Servicios por dependencia (tabla final del Informe de Acciones) y Filtros.
  */
 @Service
 public class ExcelEspecialService {
@@ -65,9 +66,12 @@ public class ExcelEspecialService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
             Estilos e = new Estilos(wb);
             hojaSeguimiento(wb, e, registros);
-            ServiciosPrestadosResponse informe = ServiciosPrestadosResponse.armar(null, anio, trimestre,
-                    reporteService.participantes(username, global, secretariaId), registros);
-            hojaServicios(wb, e, informe, registros);
+            ServiciosPrestadosResponse informe = ServiciosPrestadosResponse.armar(Programa.ESPECIAL, null, anio, trimestre,
+                    reporteService.participantes(username, global, secretariaId),
+                    registros.stream().map(ServiciosPrestadosResponse::de).toList());
+            Map<Long, Long> atendida = new HashMap<>();
+            registros.forEach(r -> atendida.merge(r.getSecretaria().getId(), (long) r.getPoblacionAtendida(), Long::sum));
+            hojaServicios(wb, e, informe, "Población atendida", atendida);
             hojaFiltros(wb, e, username, alcance, anio, trimestre, secretariaId, estrategiaId, registros.size());
             wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
             wb.write(salida);
@@ -215,58 +219,6 @@ public class ExcelEspecialService {
         String[] textos = {asociadas(reg), reg.getNombreActividad(), reg.getDescripcion(), estrategia(reg),
                 reg.getLineaAccion(), cobertura(reg), reg.getPoblacionObjetivo(), vacioComoNa(reg.getComentarios())};
         return ExcelComun.altoFila(textos, new int[]{29, 33, 55, 35, 55, 28, 28, 28});
-    }
-
-    // ---------- Hoja 2: servicios prestados por dependencia (tabla de la página 40 del informe) ----------
-
-    private void hojaServicios(XSSFWorkbook wb, Estilos e, ServiciosPrestadosResponse informe,
-                               List<RegistroEspecial> registros) {
-        Sheet hoja = wb.createSheet("Servicios por dependencia");
-        Row titulo = hoja.createRow(0);
-        titulo.setHeightInPoints(30);
-        celda(titulo, 0, "TOTAL DE SERVICIOS PRESTADOS POR DEPENDENCIA · " + informe.periodo().toUpperCase(), e.titulo);
-        hoja.addMergedRegion(new CellRangeAddress(0, 0, 0, 8));
-
-        Row enc = hoja.createRow(1);
-        String[] titulos = {"No.", "Dependencia", "Registros", "Población atendida",
-                "Niñas (0-11)", "Adolescentes mujeres (12-17)", "Niños (0-11)", "Adolescentes hombres (12-17)",
-                "Total de servicios prestados"};
-        for (int i = 0; i < titulos.length; i++) {
-            celda(enc, i, titulos[i], e.encabezado);
-        }
-        enc.setHeightInPoints(45);
-
-        Map<Long, Long> atendida = new HashMap<>();
-        registros.forEach(r -> atendida.merge(r.getSecretaria().getId(), (long) r.getPoblacionAtendida(), Long::sum));
-
-        int r = 2;
-        for (ServiciosPrestadosResponse.Dependencia d : informe.dependencias()) {
-            Row fila = hoja.createRow(r);
-            numeroCelda(fila, 0, r - 1, e.numero);
-            celda(fila, 1, d.nombre(), e.texto);
-            numeroCelda(fila, 2, d.registros(), e.numero);
-            numeroCelda(fila, 3, atendida.getOrDefault(d.id(), 0L), e.numero);
-            for (int i = 0; i < 4; i++) {
-                numeroCelda(fila, 4 + i, d.porGrupoEdad().get(i).nna(), e.numero);
-            }
-            formula(fila, 8, "SUM(E" + (r + 1) + ":H" + (r + 1) + ")", e.total);
-            r++;
-        }
-        Row total = hoja.createRow(r);
-        celda(total, 0, "", e.total);
-        celda(total, 1, "TOTAL", e.total);
-        for (int col = 2; col <= 8; col++) {
-            String l = letra(col);
-            formula(total, col, r > 2 ? "SUM(" + l + "3:" + l + r + ")" : "0", e.total);
-        }
-        Row nota = hoja.createRow(r + 2);
-        celda(nota, 0, "Nota técnica: " + informe.notaTecnica(), e.texto);
-        hoja.addMergedRegion(new CellRangeAddress(r + 2, r + 2, 0, 8));
-        nota.setHeightInPoints(48);
-
-        anchos(hoja, 6, 55, 11, 13, 11, 15, 11, 15, 15);
-        hoja.createFreezePane(0, 2);
-        paraImprimir(hoja, "1:2");
     }
 
     // ---------- Hoja 3: de qué es este archivo ----------

@@ -120,6 +120,57 @@ final class ExcelComun {
         return Math.min(409, renglones * 15f + 4); // 409 pt es el máximo que admite Excel
     }
 
+    /**
+     * Hoja "Servicios por dependencia": la tabla final del Informe de Acciones (No., Dependencia, servicios
+     * prestados) con el desglose por grupo de edad, más una columna propia de cada programa y la nota técnica.
+     */
+    static void hojaServicios(XSSFWorkbook wb, Estilos e, ServiciosPrestadosResponse informe,
+                              String tituloExtra, java.util.Map<Long, Long> extra) {
+        Sheet hoja = wb.createSheet("Servicios por dependencia");
+        Row titulo = hoja.createRow(0);
+        titulo.setHeightInPoints(30);
+        celda(titulo, 0, "TOTAL DE SERVICIOS PRESTADOS POR DEPENDENCIA · " + informe.periodo().toUpperCase(), e.titulo);
+        hoja.addMergedRegion(new CellRangeAddress(0, 0, 0, 8));
+
+        Row enc = hoja.createRow(1);
+        String[] titulos = {"No.", "Dependencia", "Registros", tituloExtra,
+                "Niñas (0-11)", "Adolescentes mujeres (12-17)", "Niños (0-11)", "Adolescentes hombres (12-17)",
+                "Total de servicios prestados"};
+        for (int i = 0; i < titulos.length; i++) {
+            celda(enc, i, titulos[i], e.encabezado);
+        }
+        enc.setHeightInPoints(45);
+
+        int r = 2;
+        for (ServiciosPrestadosResponse.Dependencia d : informe.dependencias()) {
+            Row fila = hoja.createRow(r);
+            numeroCelda(fila, 0, r - 1, e.numero);
+            celda(fila, 1, d.nombre(), e.texto);
+            numeroCelda(fila, 2, d.registros(), e.numero);
+            numeroCelda(fila, 3, extra.getOrDefault(d.id(), 0L), e.numero);
+            for (int i = 0; i < 4; i++) {
+                numeroCelda(fila, 4 + i, d.porGrupoEdad().get(i).nna(), e.numero);
+            }
+            formula(fila, 8, "SUM(E" + (r + 1) + ":H" + (r + 1) + ")", e.total);
+            r++;
+        }
+        Row total = hoja.createRow(r);
+        celda(total, 0, "", e.total);
+        celda(total, 1, "TOTAL", e.total);
+        for (int col = 2; col <= 8; col++) {
+            String l = letra(col);
+            formula(total, col, r > 2 ? "SUM(" + l + "3:" + l + r + ")" : "0", e.total);
+        }
+        Row nota = hoja.createRow(r + 2);
+        celda(nota, 0, "NOTA TÉCNICA. " + informe.notaTecnica(), e.texto);
+        hoja.addMergedRegion(new CellRangeAddress(r + 2, r + 2, 0, 8));
+        nota.setHeightInPoints(150);
+
+        anchos(hoja, 6, 55, 11, 14, 11, 15, 11, 15, 15);
+        hoja.createFreezePane(0, 2);
+        paraImprimir(hoja, "1:2");
+    }
+
     /** Estilos creados una sola vez por archivo: Excel admite un número limitado. */
     static final class Estilos {
         final CellStyle titulo, encabezado, encabezadoControl, texto, numero, fecha, total;

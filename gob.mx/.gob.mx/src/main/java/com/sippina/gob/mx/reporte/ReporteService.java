@@ -79,6 +79,32 @@ public class ReporteService {
                 " order by r.secretaria.nombre, r.estrategia.id, r.fechaInicio, r.id", RegistroProespinna.class);
     }
 
+    /**
+     * Informe de Acciones de PROESPINNA (trimestral, o anual sin trimestre): servicios prestados por dependencia.
+     * Mismos filtros que las gráficas, sin objetivo, porque el informe es por dependencia.
+     */
+    @Transactional(readOnly = true)
+    public ServiciosPrestadosResponse servicios(String username, boolean global, String alcance,
+                                                Integer anio, Integer trimestre, Long secretariaId) {
+        Filtro f = filtro(username, global, alcance, anio, trimestre, secretariaId, null);
+        List<RegistroProespinna> registros = registros(username, global, alcance, anio, trimestre, secretariaId, null);
+        return ServiciosPrestadosResponse.armar(Programa.PROESPINNA,
+                new ServiciosPrestadosResponse.FiltrosInforme(f.alcance(), anio, trimestre, f.secretariaId()), anio, trimestre,
+                participantes(f.secretariaId()), registros.stream().map(ServiciosPrestadosResponse::de).toList());
+    }
+
+    /** Las dependencias que deben aparecer en el informe: las participantes de PROESPINNA, o solo la filtrada. */
+    @Transactional(readOnly = true)
+    public List<Secretaria> participantes(String username, boolean global, Long secretariaId) {
+        return participantes(comun.secretariaPermitida(username, global, secretariaId));
+    }
+
+    private List<Secretaria> participantes(Long secretariaId) {
+        return secretariaId != null
+                ? secretariaRepository.findById(secretariaId).map(List::of).orElse(List.of())
+                : secretariaRepository.participantes(Programa.PROESPINNA);
+    }
+
     /** Valida los parámetros y arma el filtro. A quien no tiene VER_REPORTES se le fija su secretaría. */
     private Filtro filtro(String username, boolean global, String alcance,
                           Integer anio, Integer trimestre, Long secretariaId, Long objetivoId) {

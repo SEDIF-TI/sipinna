@@ -2,6 +2,7 @@ package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.catalogo.Municipio;
 import com.sippina.gob.mx.comun.Cobertura;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.proespinna.BeneficiariosProespinna;
 import com.sippina.gob.mx.proespinna.RegistroProespinna;
 import com.sippina.gob.mx.reporte.ExcelComun.Estilos;
@@ -28,7 +29,7 @@ import static com.sippina.gob.mx.reporte.ExcelComun.*;
  *
  * Hojas:
  *  1. Seguimiento: un renglón por registro, encabezado en 2 filas como el formato oficial.
- *  2. Totales por dependencia: acciones, actividades y NNA por secretaría.
+ *  2. Servicios por dependencia: la tabla final del Informe de Acciones, con la nota técnica oficial.
  *  3. Filtros: qué se exportó, cuándo y quién (para que el archivo se explique solo).
  *
  * Estilos, celdas e impresión vienen de ExcelComun (compartido con el Excel del Programa Especial).
@@ -52,7 +53,12 @@ public class ExcelProespinnaService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
             Estilos e = new Estilos(wb);
             hojaSeguimiento(wb, e, registros);
-            hojaTotales(wb, e, registros);
+            ServiciosPrestadosResponse informe = ServiciosPrestadosResponse.armar(Programa.PROESPINNA, null, anio, trimestre,
+                    reporteService.participantes(username, global, secretariaId),
+                    registros.stream().map(ServiciosPrestadosResponse::de).toList());
+            Map<Long, Long> actividades = new HashMap<>();
+            registros.forEach(r -> actividades.merge(r.getSecretaria().getId(), (long) r.getNumeroActividades(), Long::sum));
+            hojaServicios(wb, e, informe, "Actividades realizadas", actividades);
             hojaFiltros(wb, e, username, alcance, anio, trimestre, secretariaId, objetivoId, registros.size());
             // Calcula y guarda el resultado de las fórmulas =SUM(...) para que se vean aunque el visor no recalcule
             wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
@@ -162,41 +168,6 @@ public class ExcelProespinnaService {
                 reg.getAccionPuntual(), reg.getDescripcion(), reg.getNombreActividad(), cobertura(reg),
                 asociadas(reg), reg.getComentarios() == null ? "" : reg.getComentarios()};
         return ExcelComun.altoFila(textos, new int[]{50, 50, 55, 33, 28, 31, 27});
-    }
-
-    // ---------- Hoja 2: totales por dependencia (como la lámina "Total por dependencia") ----------
-
-    private void hojaTotales(XSSFWorkbook wb, Estilos e, List<RegistroProespinna> registros) {
-        Sheet hoja = wb.createSheet("Totales por dependencia");
-        Row enc = hoja.createRow(0);
-        String[] titulos = {"No.", "Dependencia", "Acciones registradas", "Actividades realizadas", "Total de NNA"};
-        for (int i = 0; i < titulos.length; i++) {
-            celda(enc, i, titulos[i], e.encabezado);
-        }
-        enc.setHeightInPoints(32);
-
-        Map<String, List<RegistroProespinna>> porSecretaria = registros.stream().collect(
-                Collectors.groupingBy(x -> x.getSecretaria().getNombre(), TreeMap::new, Collectors.toList()));
-        int r = 1;
-        for (Map.Entry<String, List<RegistroProespinna>> g : porSecretaria.entrySet()) {
-            Row fila = hoja.createRow(r);
-            numeroCelda(fila, 0, r, e.numero);
-            celda(fila, 1, g.getKey(), e.texto);
-            numeroCelda(fila, 2, g.getValue().size(), e.numero);
-            numeroCelda(fila, 3, g.getValue().stream().mapToInt(RegistroProespinna::getNumeroActividades).sum(), e.numero);
-            numeroCelda(fila, 4, g.getValue().stream().mapToInt(RegistroProespinna::getTotalNna).sum(), e.numero);
-            r++;
-        }
-        Row total = hoja.createRow(r);
-        celda(total, 0, "", e.total);
-        celda(total, 1, "TOTAL", e.total);
-        for (int col = 2; col <= 4; col++) {
-            String letra = letra(col);
-            formula(total, col, r > 1 ? "SUM(" + letra + "2:" + letra + r + ")" : "0", e.total);
-        }
-        anchos(hoja, 6, 60, 18, 18, 14);
-        hoja.createFreezePane(0, 1);
-        paraImprimir(hoja, "1:1");
     }
 
     // ---------- Hoja 3: de qué es este archivo ----------

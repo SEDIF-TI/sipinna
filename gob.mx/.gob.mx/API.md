@@ -168,13 +168,15 @@ Con `VER_REPORTES` se ve todo y se puede filtrar por dependencia. Con solo `CAPT
 |---|---|---|
 | GET | `/api/reportes/proespinna` | `alcance`, `anio`, `trimestre`, `secretariaId`, `objetivoId` |
 | GET | `/api/reportes/proespinna/excel` | los mismos; descarga un `.xlsx` |
+| GET | `/api/reportes/proespinna/servicios` | `alcance`, `anio`, `trimestre`, `secretariaId` (sin trimestre = Informe Anual) |
 | GET | `/api/reportes/especial` | `alcance`, `anio`, `trimestre`, `secretariaId`, `estrategiaId` |
 | GET | `/api/reportes/especial/excel` | los mismos; descarga un `.xlsx` |
 | GET | `/api/reportes/especial/servicios` | `alcance`, `anio`, `trimestre`, `secretariaId` (sin trimestre = informe anual) |
 
 - `alcance=aprobados` (por defecto) cuenta solo los aprobados. `alcance=enviados` cuenta enviados, observados y aprobados.
 - Los dos Excel traen el **formato oficial** (PROESPINNA de A a W, Especial de A a AZ), más una hoja de totales y otra de "Filtros". En el Especial, la hoja de totales se llama "Servicios por dependencia" y sigue la tabla del informe trimestral.
-- `especial/servicios` alimenta el **Informe de Acciones**. Devuelve `periodo` ("Abril - Junio 2026"), `totalServicios`, `notaTecnica` y `dependencias`. Aparecen **las 12 dependencias, aunque vayan en 0**, y cada una trae `serviciosPrestados`, `porMes`, `porGrupoEdad` y `actividades` (nombre, descripción, mes, NNA). **Un servicio prestado = un NNA beneficiado.**
+- `proespinna/servicios` y `especial/servicios` alimentan el **Informe de Acciones** (trimestral y anual) de cada programa. Las dependencias salen en el **orden de las plantillas oficiales**. Cada actividad trae `estrategia`, `accion`, `nombre`, `descripcion`, `cobertura` y `nna`, que son las columnas de la tabla del informe. `notaTecnica` es el texto oficial con el periodo ya puesto.
+- Los dos devuelven `programa`, `periodo` ("Abril - Junio 2026"), `totalServicios`, `notaTecnica` y `dependencias`. Aparecen **todas las participantes del programa, aunque vayan en 0**, y cada una trae `serviciosPrestados`, `porMes`, `porGrupoEdad` y `actividades`. **Un servicio prestado = un NNA atendido**, según la nota técnica oficial.
 - Descarga desde el frontend: pedir con `fetch` y el token, leer el nombre del archivo del encabezado `Content-Disposition` y guardar el `blob`.
 
 | Reporte | Secciones del JSON |

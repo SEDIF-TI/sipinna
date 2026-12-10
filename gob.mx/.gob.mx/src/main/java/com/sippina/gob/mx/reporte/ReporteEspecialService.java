@@ -86,9 +86,9 @@ public class ReporteEspecialService {
                                                 Integer anio, Integer trimestre, Long secretariaId) {
         Filtro f = filtro(username, global, alcance, anio, trimestre, secretariaId, null);
         List<RegistroEspecial> registros = registros(username, global, alcance, anio, trimestre, secretariaId, null);
-        return ServiciosPrestadosResponse.armar(
-                new Filtros(f.alcance(), anio, trimestre, f.secretariaId(), null), anio, trimestre,
-                participantes(f.secretariaId()), registros);
+        return ServiciosPrestadosResponse.armar(Programa.ESPECIAL,
+                new ServiciosPrestadosResponse.FiltrosInforme(f.alcance(), anio, trimestre, f.secretariaId()), anio, trimestre,
+                participantes(f.secretariaId()), registros.stream().map(ServiciosPrestadosResponse::de).toList());
     }
 
     /** Las dependencias que deben aparecer en el informe: las 12 participantes, o solo la filtrada. */
