@@ -21,21 +21,13 @@ const estiloCampo = {
   },
   '& .MuiOutlinedInput-notchedOutline': { borderWidth: '1.5px' },
   '& .MuiFormHelperText-root': { mx: 0, fontWeight: 500 },
+  // Etiqueta dentro del campo: se corre a la derecha del ícono mientras está abajo.
+  '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { transform: 'translate(46px, 15px) scale(1)' },
+  '& .MuiInputLabel-shrink': { fontWeight: 600 },
+  '@media (prefers-reduced-motion: reduce)': { '& .MuiInputLabel-root': { transition: 'none' } },
 };
 
 const iconoCampo = { color: 'text.secondary', fontSize: 20 };
-
-function Etiqueta({ htmlFor, children }) {
-  return (
-    <Typography
-      component="label"
-      htmlFor={htmlFor}
-      sx={{ display: 'block', mb: 1, fontSize: 13, fontWeight: 600, letterSpacing: '0.01em', color: 'secondary.main' }}
-    >
-      {children}
-    </Typography>
-  );
-}
 
 export default function LoginScreen() {
   const { estado, iniciarSesion } = useAuth();
@@ -45,6 +37,15 @@ export default function LoginScreen() {
   const [contrasena, setContrasena] = useState('');
   const [mostrar, setMostrar] = useState(false);
   const [mayus, setMayus] = useState(false);
+  const [foco, setFoco] = useState(null); // 'usuario' | 'contrasena' | null
+  // Chrome puede autocompletar sin avisarle a React; MUI lo detecta con una animación ('mui-auto-fill').
+  const [autollenado, setAutollenado] = useState({ usuario: false, contrasena: false });
+  const usuarioArriba = foco === 'usuario' || usuario !== '' || autollenado.usuario;
+  const contrasenaArriba = foco === 'contrasena' || contrasena !== '' || autollenado.contrasena;
+  const detectarAutollenado = (campo) => (e) => {
+    if (e.animationName === 'mui-auto-fill') setAutollenado((x) => ({ ...x, [campo]: true }));
+    if (e.animationName === 'mui-auto-fill-cancel') setAutollenado((x) => ({ ...x, [campo]: false }));
+  };
   const [cargando, setCargando] = useState(false);
   // Un error por campo (debajo de cada uno) y otro general para lo que responde el servidor.
   const [errores, setErrores] = useState({});
@@ -87,7 +88,6 @@ export default function LoginScreen() {
         </div>
 
         <div>
-          <Etiqueta htmlFor="usuario">Correo o usuario</Etiqueta>
           <TextField
             id="usuario"
             value={usuario}
@@ -95,15 +95,20 @@ export default function LoginScreen() {
               setUsuario(e.target.value);
               setErrores((x) => ({ ...x, usuario: null })); // el error se va en cuanto el usuario corrige
             }}
-            placeholder="nombre@puebla.gob.mx"
+            label="Correo o usuario"
+            onFocus={() => setFoco('usuario')}
+            onBlur={() => setFoco(null)}
             autoComplete="username"
-            autoFocus
             required
             error={!!errores.usuario}
             helperText={errores.usuario}
             sx={estiloCampo}
             slotProps={{
+              // MUI deja la etiqueta siempre arriba si hay ícono al inicio: aquí decidimos cuándo sube.
+              inputLabel: { shrink: usuarioArriba },
+              htmlInput: { onAnimationStart: detectarAutollenado('usuario') },
               input: {
+                notched: usuarioArriba, // el hueco en el borde donde se acomoda la etiqueta
                 startAdornment: (
                   <InputAdornment position="start">
                     <PersonOutlineRounded sx={iconoCampo} />
@@ -115,7 +120,6 @@ export default function LoginScreen() {
         </div>
 
         <div>
-          <Etiqueta htmlFor="contrasena">Contraseña</Etiqueta>
           <TextField
             id="contrasena"
             type={mostrar ? 'text' : 'password'}
@@ -126,15 +130,22 @@ export default function LoginScreen() {
             }}
             onKeyUp={revisarMayus}
             onKeyDown={revisarMayus}
-            onBlur={() => setMayus(false)}
-            placeholder="••••••••"
+            onFocus={() => setFoco('contrasena')}
+            onBlur={() => {
+              setFoco(null);
+              setMayus(false);
+            }}
+            label="Contraseña"
             autoComplete="current-password"
             required
             error={!!errores.contrasena}
             helperText={errores.contrasena}
             sx={estiloCampo}
             slotProps={{
+              inputLabel: { shrink: contrasenaArriba },
+              htmlInput: { onAnimationStart: detectarAutollenado('contrasena') },
               input: {
+                notched: contrasenaArriba,
                 startAdornment: (
                   <InputAdornment position="start">
                     <LockOutlined sx={iconoCampo} />

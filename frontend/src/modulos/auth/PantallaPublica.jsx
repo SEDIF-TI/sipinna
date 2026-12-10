@@ -79,8 +79,9 @@ export default function PantallaPublica({ children }) {
         </Paper>
       </Box>
 
+      {/* El año sale del reloj del navegador: en 2027 dirá 2027 sin tocar el código. */}
       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
-        Sistema Estatal DIF Puebla · Gobierno del Estado de Puebla 2024–2030
+        © {new Date().getFullYear()} Desarrollado por el Departamento de Soporte Técnico
       </Typography>
     </Stack>
   );
