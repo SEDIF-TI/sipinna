@@ -30,7 +30,6 @@ public class PanelController {
         if (permisos.contains("DAR_SEGUIMIENTO"))    modulos.add("seguimiento");
         if (permisos.contains("VER_REPORTES"))       modulos.add("reportes");
         if (permisos.contains("GESTIONAR_USUARIOS")) modulos.add("usuarios");
-        if (permisos.contains("GESTIONAR_PERIODOS")) modulos.add("periodos");
 
         return Map.of("usuario", auth.getName(), "modulos", modulos);
     }

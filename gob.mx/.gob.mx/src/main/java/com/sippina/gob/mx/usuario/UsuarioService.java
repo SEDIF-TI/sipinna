@@ -1,8 +1,6 @@
 package com.sippina.gob.mx.usuario;
 
 import com.sippina.gob.mx.auditoria.AuditoriaService;
-import com.sippina.gob.mx.auth.RecuperacionService;
-import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.comun.PaginaResponse;
 import com.sippina.gob.mx.comun.Paginacion;
@@ -16,29 +14,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
- * Hay dos roles: ADMINISTRADOR (Secretaría Ejecutiva) y USUARIO (capturista de una dependencia).
- * El administrador crea, edita y desactiva usuarios de los dos roles.
- *
  * Reglas:
- *  - Rol USUARIO: debe tener secretaría, activa, sin otro usuario asignado y que participe
- *    en al menos un programa (si no, no tendría nada que capturar).
- *  - ADMINISTRADOR: no lleva secretaría.
+ *  - Rol USUARIO: debe tener secretaría, activa y sin otro usuario asignado.
+ *  - ADMINISTRADOR y SUPERADMINISTRADOR: no llevan secretaría.
  *  - Username y correo no se repiten.
  *  - Nadie puede desactivarse ni cambiarse el rol a sí mismo.
- *  - Siempre queda al menos un administrador activo.
- *  - Al crear un usuario se le manda un correo de bienvenida con un enlace para definir su contraseña.
  */
 @Service
 public class UsuarioService {
 
-    private static final String ROL_USUARIO = Rol.USUARIO;
-    private static final String ROL_ADMINISTRADOR = Rol.ADMINISTRADOR;
+    private static final String ROL_USUARIO = "USUARIO";
     private static final Set<String> ORDEN_PERMITIDO = Set.of(
             "id", "username", "correo", "activo", "fechaCreacion", "ultimoAcceso", "rol.nombre", "secretaria.nombre");
 
@@ -47,20 +37,17 @@ public class UsuarioService {
     private final SecretariaRepository secretariaRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditoriaService auditoriaService;
-    private final RecuperacionService recuperacionService;
 
     public UsuarioService(UsuarioRepository usuarioRepository,
                           RolRepository rolRepository,
                           SecretariaRepository secretariaRepository,
                           PasswordEncoder passwordEncoder,
-                          AuditoriaService auditoriaService,
-                          RecuperacionService recuperacionService) {
+                          AuditoriaService auditoriaService) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.secretariaRepository = secretariaRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditoriaService = auditoriaService;
-        this.recuperacionService = recuperacionService;
     }
 
     /** Filtros opcionales: q (usuario o correo), rol (USUARIO, ADMINISTRADOR...), activo (true/false). */
@@ -124,8 +111,6 @@ public class UsuarioService {
         u = usuarioRepository.save(u);
 
         auditoriaService.registrar(actor, "USUARIO_CREADO", u.getUsername() + " (" + rol.getNombre() + ")");
-        // Correo con su usuario y un enlace para poner su propia contraseña (sin SMTP sale en el log)
-        recuperacionService.bienvenida(u);
         return aRespuesta(u);
     }
 
@@ -144,9 +129,6 @@ public class UsuarioService {
         if (u.getUsername().equals(actor) && !rol.getNombre().equals(u.getRol().getNombre())) {
             throw NegocioException.invalido("No puedes cambiar tu propio rol");
         }
-        if (!rol.getNombre().equals(ROL_ADMINISTRADOR)) {
-            exigirOtroAdministrador(u);
-        }
 
         u.setCorreo(correo);
         u.setRol(rol);
@@ -162,20 +144,9 @@ public class UsuarioService {
         if (u.getUsername().equals(actor) && !activo) {
             throw NegocioException.invalido("No puedes desactivar tu propia cuenta");
         }
-        if (!activo) {
-            exigirOtroAdministrador(u);
-        }
         u.setActivo(activo);
         auditoriaService.registrar(actor, activo ? "USUARIO_ACTIVADO" : "USUARIO_DESACTIVADO", u.getUsername());
         return aRespuesta(u);
-    }
-
-    /** Si "u" es el último administrador activo, no puede dejar de serlo: el sistema quedaría sin quién lo administre. */
-    private void exigirOtroAdministrador(Usuario u) {
-        boolean esAdminActivo = u.isActivo() && ROL_ADMINISTRADOR.equals(u.getRol().getNombre());
-        if (esAdminActivo && usuarioRepository.countByRol_NombreAndActivoTrue(ROL_ADMINISTRADOR) <= 1) {
-            throw NegocioException.invalido("Debe quedar al menos un administrador activo");
-        }
     }
 
     private Usuario buscar(Long id) {
@@ -203,10 +174,6 @@ public class UsuarioService {
         if (!s.isActivo()) {
             throw NegocioException.invalido("La secretaría está desactivada");
         }
-        if (Arrays.stream(Programa.values()).noneMatch(s::participaEn)) {
-            throw NegocioException.invalido("La secretaría no participa en PROESPINNA ni en el Programa Especial: "
-                    + "márcala en al menos un programa antes de asignarle un capturista");
-        }
         for (Usuario otro : usuarioRepository.findAll()) {
             boolean mismaSecretaria = otro.getSecretaria() != null && otro.getSecretaria().getId().equals(secretariaId);
             if (mismaSecretaria && !otro.getId().equals(usuarioActualId)) {
@@ -227,7 +194,6 @@ public class UsuarioService {
                 s != null ? s.getNombre() : null,
                 u.isActivo(),
                 u.getFechaCreacion(),
-                u.getUltimoAcceso(),
-                s == null ? List.of() : Arrays.stream(Programa.values()).filter(s::participaEn).map(Programa::name).toList());
+                u.getUltimoAcceso());
     }
 }

@@ -20,8 +20,5 @@ class CorreoServiceTest {
         assertThat(correo.configurado()).isFalse();
         assertThatCode(() -> correo.recuperacionPassword("a@b.com", "ana", "http://x/restablecer?token=t", 15))
                 .doesNotThrowAnyException();
-        assertThatCode(() -> correo.bienvenida("a@b.com", "ana", "USUARIO", "Secretaría de Prueba",
-                "http://x/restablecer-password?token=t", 48, "http://x"))
-                .doesNotThrowAnyException();
     }
 }

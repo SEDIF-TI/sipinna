@@ -55,33 +55,6 @@ public class CorreoService {
         enviar(para, asunto, texto, html);
     }
 
-    /**
-     * Cuenta nueva: dice con qué usuario entra, a qué dependencia pertenece y le da un enlace para que
-     * ponga SU contraseña (así el administrador no tiene que entregársela por otro medio).
-     */
-    @Async
-    public void bienvenida(String para, String usuario, String rol, String dependencia,
-                           String enlace, long horas, String urlSistema) {
-        String asunto = "SIPINNA · Tu cuenta fue creada";
-        String queHace = "USUARIO".equals(rol)
-                ? "capturar la información de " + dependencia
-                : "revisar, dar seguimiento y administrar el sistema";
-        String texto = "Hola,\n\n"
-                + "Se creó tu cuenta en SIPINNA para " + queHace + ".\n"
-                + "Tu usuario es: " + usuario + "\n\n"
-                + "Define tu contraseña con este enlace (vale " + horas + " horas y solo se puede usar una vez):\n\n"
-                + enlace + "\n\n"
-                + "Después entra en " + urlSistema + " con tu usuario o tu correo.\n";
-        String html = "<p>Hola,</p>"
-                + "<p>Se creó tu cuenta en <b>SIPINNA</b> para " + HtmlUtils.htmlEscape(queHace) + ".</p>"
-                + "<p>Tu usuario es: <b>" + HtmlUtils.htmlEscape(usuario) + "</b></p>"
-                + "<p><a href=\"" + HtmlUtils.htmlEscape(enlace) + "\" style=\"background:#8B1E3F;color:#fff;"
-                + "padding:10px 18px;border-radius:6px;text-decoration:none\">Definir mi contraseña</a></p>"
-                + "<p style=\"color:#555\">El enlace vale " + horas + " horas y solo se puede usar una vez.<br>"
-                + "Después entra en " + HtmlUtils.htmlEscape(urlSistema) + " con tu usuario o tu correo.</p>";
-        enviar(para, asunto, texto, html);
-    }
-
     private void enviar(String para, String asunto, String texto, String html) {
         if (cliente == null) {
             log.info("[CORREO · SIN SMTP] Para: {} | Asunto: {}\n{}", para, asunto, texto);

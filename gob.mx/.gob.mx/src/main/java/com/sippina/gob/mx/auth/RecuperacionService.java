@@ -36,9 +36,6 @@ public class RecuperacionService {
     @Value("${app.recuperacion.minutos}")
     private long minutosValidez;
 
-    @Value("${app.bienvenida.horas:48}")
-    private long horasBienvenida;
-
     // Paso 1 del diagrama: "Ingresar correo" -> "Generar token" -> "Enviar enlace"
     @Transactional
     public void solicitar(String correo) {
@@ -60,22 +57,6 @@ public class RecuperacionService {
                     auditoriaService.registrar(usuario.getUsername(), "SOLICITUD_RECUPERACION", null);
                 });
         // Si el correo no existe no hacemos nada, y la respuesta es la misma (no revelamos qué correos existen)
-    }
-
-    /**
-     * Cuenta recién creada: genera un enlace de un solo uso (más largo que el de recuperación, porque
-     * la persona quizá no lo abra en el momento) y manda el correo de bienvenida.
-     * Usa la misma pantalla /restablecer-password del frontend.
-     */
-    @Transactional
-    public void bienvenida(Usuario usuario) {
-        String token = generarToken();
-        tokenRecuperacionRepository.save(new TokenRecuperacion(
-                usuario, hash(token), LocalDateTime.now().plusHours(horasBienvenida)));
-        String enlace = frontendUrl + "/restablecer-password?token=" + token;
-        String dependencia = usuario.getSecretaria() != null ? usuario.getSecretaria().getNombre() : null;
-        correoService.bienvenida(usuario.getCorreo(), usuario.getUsername(), usuario.getRol().getNombre(),
-                dependencia, enlace, horasBienvenida, frontendUrl);
     }
 
     // Paso 2 del diagrama: "¿Token válido y contraseña válida?" -> "Generar hash y actualizar" -> "Invalidar token"
