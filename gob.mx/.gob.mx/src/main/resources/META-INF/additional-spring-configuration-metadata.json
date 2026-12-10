@@ -28,6 +28,12 @@
       "defaultValue": 15
     },
     {
+      "name": "app.bienvenida.horas",
+      "type": "java.lang.Integer",
+      "description": "Horas de validez del enlace del correo de bienvenida (usuario nuevo).",
+      "defaultValue": 48
+    },
+    {
       "name": "app.correo.host",
       "type": "java.lang.String",
       "description": "Servidor SMTP (MAIL_HOST). Vacío = los correos se escriben en el log."

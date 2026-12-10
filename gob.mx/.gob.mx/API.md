@@ -5,6 +5,7 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 ## Reglas generales
 
 - **Sesión:** después del login, cada llamada lleva el encabezado `Authorization: Bearer <token>`. El token dura `JWT_EXPIRATION_MINUTES` (60 por defecto).
+- **Roles:** hay dos. `ADMINISTRADOR` (Secretaría Ejecutiva): `CONSULTAR`, `DAR_SEGUIMIENTO`, `VER_REPORTES`, `GESTIONAR_USUARIOS` y `GESTIONAR_PERIODOS`. `USUARIO` (capturista de una dependencia): `CAPTURAR` y `CONSULTAR`. El frontend decide qué mostrar con los **permisos** (vienen en el login y en `/api/auth/me`) o con los módulos de `/api/panel/menu`, nunca con el nombre del rol.
 - **Permisos:** cada ruta indica el permiso que pide. Sin sesión responde **401**; con sesión pero sin permiso, **403**.
 - **Fechas:** formato `AAAA-MM-DD` (`2026-11-03`).
 - **Errores:** todos tienen la misma forma. El frontend muestra `mensaje` y, si existe, `detalles` campo por campo.
@@ -42,7 +43,7 @@ El enlace de recuperación lleva a `FRONTEND_URL/restablecer-password?token=...`
 
 | Método | Ruta | Permiso | Para qué |
 |---|---|---|---|
-| GET | `/api/panel/menu` | sesión | opciones de menú que ve el usuario según sus permisos |
+| GET | `/api/panel/menu` | sesión | opciones de menú que ve el usuario según sus permisos: `captura`, `consulta`, `seguimiento`, `reportes`, `usuarios`, `periodos` |
 | GET | `/api/panel/captura` · `/consulta` · `/seguimiento` · `/reportes` · `/usuarios` | CAPTURAR · CONSULTAR · DAR_SEGUIMIENTO · VER_REPORTES · GESTIONAR_USUARIOS | comprobar si el usuario puede entrar a esa sección |
 
 ---
@@ -201,8 +202,17 @@ Con `VER_REPORTES` se ve todo y se puede filtrar por dependencia. Con solo `CAPT
 | GET · POST | `/api/secretarias` | GESTIONAR_USUARIOS | paginado (`q`, `activo`) · `{ nombre, siglas, participaProespinna, participaEspecial }` |
 | PUT · PATCH | `/api/secretarias/{id}` · `/{id}/estado` | GESTIONAR_USUARIOS | `{ nombre, siglas, participaProespinna?, participaEspecial? }` (al editar, `null` = no cambia) · `{ activo }` |
 | GET | `/api/auditoria` | GESTIONAR_USUARIOS | paginado. Filtros: `usuario`, `accion`, `desde`, `hasta` |
-| GET · POST | `/api/periodos` | rol SUPERADMINISTRADOR | `{ anio, trimestre, abierto }` |
-| PATCH | `/api/periodos/{id}/estado` | rol SUPERADMINISTRADOR | `{ activo }` (abre o cierra el trimestre) |
+| GET · POST | `/api/periodos` | GESTIONAR_PERIODOS | `{ anio, trimestre, abierto }` |
+| PATCH | `/api/periodos/{id}/estado` | GESTIONAR_PERIODOS | `{ activo }` (abre o cierra el trimestre) |
+
+### Alta de un usuario (lo hace el administrador)
+
+- `rol` es `ADMINISTRADOR` o `USUARIO` (la lista sale de `GET /api/roles`).
+- **Capturista (`USUARIO`):** `secretariaId` es obligatorio. La secretaría debe estar activa, no tener otro capturista y participar en al menos un programa. La respuesta trae `programas` (`["PROESPINNA","ESPECIAL"]`): son las pestañas de captura que verá.
+- **Administrador:** no lleva secretaría (`secretariaId` se ignora) y `programas` viene vacío.
+- `password` es la contraseña inicial. Además, el usuario recibe un **correo de bienvenida** con su usuario y un enlace para definir su propia contraseña. El enlace vale `BIENVENIDA_HORAS` (48 por defecto), se usa una vez y abre la misma pantalla `/restablecer-password`. Sin SMTP, el correo sale en el log del backend.
+- Nadie puede desactivarse ni cambiarse el rol a sí mismo, y **siempre debe quedar un administrador activo** (si no, responde 400).
+- Un usuario desactivado ya no puede entrar, y sus sesiones abiertas dejan de servir de inmediato.
 
 Cada capturista pertenece a **una** dependencia, y una dependencia no puede tener dos capturistas.
 

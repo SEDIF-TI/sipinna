@@ -13,7 +13,6 @@ import java.util.Set;
 @Getter @Setter @NoArgsConstructor
 public class Rol {
 
-    public static final String SUPERADMINISTRADOR = "SUPERADMINISTRADOR";
     public static final String ADMINISTRADOR = "ADMINISTRADOR";
     public static final String USUARIO = "USUARIO";
 

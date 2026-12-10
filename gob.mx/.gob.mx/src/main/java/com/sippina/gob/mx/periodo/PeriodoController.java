@@ -9,10 +9,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Solo la Secretaría Ejecutiva (superadmin) abre y cierra trimestres. */
+/** Solo la Secretaría Ejecutiva (rol ADMINISTRADOR, permiso GESTIONAR_PERIODOS) abre y cierra trimestres. */
 @RestController
 @RequestMapping("/api/periodos")
-@PreAuthorize("hasRole('SUPERADMINISTRADOR')")
+@PreAuthorize("hasAuthority('GESTIONAR_PERIODOS')")
 public class PeriodoController {
 
     private final PeriodoService periodoService;

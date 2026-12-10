@@ -22,7 +22,6 @@ public class DataInitializer {
                                            SecretariaRepository secretariaRepo,
                                            UsuarioRepository usuarioRepo,
                                            PasswordEncoder encoder,
-                                           @Value("${SEED_SUPERADMIN_PASSWORD:}") String passSuper,
                                            @Value("${SEED_ADMIN_PASSWORD:}") String passAdmin,
                                            @Value("${SEED_USER_PASSWORD:}") String passUser) {
         return args -> {
@@ -32,10 +31,12 @@ public class DataInitializer {
             Permiso seguimiento = permiso(permisoRepo, "DAR_SEGUIMIENTO", "Revisar y actualizar estatus");
             Permiso reportes    = permiso(permisoRepo, "VER_REPORTES", "Generar reportes o estadísticas");
             Permiso usuarios    = permiso(permisoRepo, "GESTIONAR_USUARIOS", "Administrar usuarios y secretarías");
+            Permiso periodos    = permiso(permisoRepo, "GESTIONAR_PERIODOS", "Abrir y cerrar trimestres de captura");
 
-            // 2. Roles y sus permisos
-            rol(rolRepo, Rol.SUPERADMINISTRADOR, capturar, consultar, seguimiento, reportes, usuarios);
-            rol(rolRepo, Rol.ADMINISTRADOR, consultar, seguimiento, reportes);
+            // 2. Roles y sus permisos. Solo hay dos:
+            //    ADMINISTRADOR (Secretaría Ejecutiva): revisa, reporta y administra usuarios, secretarías y periodos.
+            //    USUARIO (capturista de una dependencia): captura y consulta lo suyo.
+            rol(rolRepo, Rol.ADMINISTRADOR, consultar, seguimiento, reportes, usuarios, periodos);
             rol(rolRepo, Rol.USUARIO, capturar, consultar);
 
             // 3. Secretaría de prueba
@@ -48,7 +49,6 @@ public class DataInitializer {
                     });
 
             // 4. Usuarios iniciales
-            usuario(usuarioRepo, rolRepo, encoder, "superadmin", "superadmin@sipinna.local", passSuper, Rol.SUPERADMINISTRADOR, null);
             usuario(usuarioRepo, rolRepo, encoder, "admin", "admin@sipinna.local", passAdmin, Rol.ADMINISTRADOR, null);
             usuario(usuarioRepo, rolRepo, encoder, "usuario", "usuario@sipinna.local", passUser, Rol.USUARIO, prueba);
         };
