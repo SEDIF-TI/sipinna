@@ -1,0 +1,193 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router';
+import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
+import { todasLasPaginas } from '../../../comun/api/pagina';
+import { ESTATUS } from '../../../comun/estatus';
+import { nombreMes } from '../../../comun/fechas';
+import Cargando from '../../../comun/componentes/Cargando';
+import Encabezado from '../../../comun/componentes/Encabezado';
+import EstadoVacio from '../../../comun/componentes/EstadoVacio';
+import { ChipEstatus } from '../../../comun/componentes/Estatus';
+import PestanasPrograma from '../../../comun/componentes/PestanasPrograma';
+import Selector from '../../../comun/componentes/Selector';
+import Tabla, { DosLineas } from '../../../comun/componentes/Tabla';
+import { useSesion } from '../../auth/AuthContext';
+import { proespinnaApi, seguimientoApi } from '../api';
+import { filtrar, opciones, opcionesDe, SIN_FILTROS } from './filtros';
+
+// Módulo "consulta" (permiso CONSULTAR), solo lectura. Quien da seguimiento ve lo
+// enviado por todas las secretarías; el capturista, los registros de la suya.
+export default function ConsultaScreen() {
+  const { token, usuario, modulos } = useSesion();
+  const veTodo = modulos.includes('seguimiento');
+  const puedeVer = veTodo || !!usuario.secretaria;
+  const [registros, setRegistros] = useState(null);
+  const [error, setError] = useState(null);
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
+
+  // Aquí se trae todo y se filtra en el navegador: así los filtros responden al instante.
+  useEffect(() => {
+    if (!puedeVer) return;
+    let cancelado = false;
+    todasLasPaginas((page, size) =>
+      veTodo ? seguimientoApi.bandeja(token, { page, size }) : proespinnaApi.misRegistros(token, { page, size }),
+    )
+      .then((r) => !cancelado && setRegistros(r))
+      .catch((e) => !cancelado && setError(e.message));
+    return () => {
+      cancelado = true;
+    };
+  }, [puedeVer, veTodo, token]);
+
+  const listas = useMemo(() => {
+    const r = registros ?? [];
+    return {
+      secretaria: opciones(r, opcionesDe.secretaria),
+      periodo: opciones(r, opcionesDe.periodo),
+      objetivo: opciones(r, opcionesDe.objetivo),
+      estrategia: opciones(r, opcionesDe.estrategia),
+      municipio: opciones(r, opcionesDe.municipio),
+      estatus: opciones(r, (x) => [{ valor: x.estatus, texto: ESTATUS[x.estatus].texto }]),
+    };
+  }, [registros]);
+
+  const visibles = filtrar(registros ?? [], filtros);
+  const cambiar = (campo) => (v) => setFiltros((f) => ({ ...f, [campo]: v }));
+  const hayFiltros = Object.values(filtros).some((v) => v.trim());
+
+  const columnas = [
+    {
+      titulo: 'Programa o actividad',
+      render: (r) => <DosLineas principal={r.nombreActividad} secundario={r.secretaria.nombre} />,
+    },
+    { titulo: 'Estrategia', render: (r) => r.estrategia.clave },
+    {
+      titulo: 'Periodo',
+      render: (r) => <DosLineas principal={r.periodo.etiqueta} secundario={nombreMes(r.mesReportado)} />,
+    },
+    {
+      titulo: 'Cobertura',
+      render: (r) => (r.cobertura === 'ESTATAL' ? 'Estatal' : r.municipios.map((m) => m.nombre).join(', ')),
+    },
+    { titulo: 'NNA', alinear: 'right', render: (r) => r.totalNna.toLocaleString('es-MX') },
+    { titulo: 'Estatus', render: (r) => <ChipEstatus estatus={r.estatus} /> },
+    {
+      titulo: 'Acción',
+      alinear: 'right',
+      render: (r) => (
+        <Button size="small" variant="outlined" component={RouterLink} to={`/consulta/${r.id}`}>
+          Ver
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <Encabezado
+        titulo="Consulta de información"
+        subtitulo={
+          veTodo
+            ? 'Registros enviados por todas las secretarías.'
+            : `Registros de ${usuario.secretaria ?? 'tu secretaría'}.`
+        }
+      />
+      <PestanasPrograma base="/consulta" actual="proespinna" />
+      {!puedeVer ? (
+        <Alert severity="info">
+          Tu cuenta no tiene una secretaría asignada, por eso no hay registros que consultar.
+        </Alert>
+      ) : null}
+      {error ? <Alert severity="error">{error}</Alert> : null}
+      {puedeVer && !registros && !error ? <Cargando /> : null}
+
+      {registros ? (
+        <>
+          <TextField
+            label="Buscar"
+            placeholder="Nombre, acción, descripción, dependencias asociadas o quién capturó"
+            value={filtros.texto}
+            onChange={(e) => cambiar('texto')(e.target.value)}
+          />
+          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
+            {veTodo ? (
+              <Selector
+                etiqueta="Secretaría"
+                todos="Todas"
+                opciones={listas.secretaria}
+                valor={filtros.secretaria}
+                onCambiar={cambiar('secretaria')}
+              />
+            ) : null}
+            <Selector
+              etiqueta="Periodo"
+              todos="Todos"
+              opciones={listas.periodo}
+              valor={filtros.periodo}
+              onCambiar={cambiar('periodo')}
+            />
+            <Selector
+              etiqueta="Objetivo"
+              todos="Todos"
+              opciones={listas.objetivo}
+              valor={filtros.objetivo}
+              onCambiar={cambiar('objetivo')}
+            />
+            <Selector
+              etiqueta="Estrategia"
+              todos="Todas"
+              opciones={listas.estrategia}
+              valor={filtros.estrategia}
+              onCambiar={cambiar('estrategia')}
+            />
+            <Selector
+              etiqueta="Municipio"
+              todos="Todos"
+              opciones={listas.municipio}
+              valor={filtros.municipio}
+              onCambiar={cambiar('municipio')}
+            />
+            <Selector
+              etiqueta="Estatus"
+              todos="Todos"
+              opciones={listas.estatus}
+              valor={filtros.estatus}
+              onCambiar={cambiar('estatus')}
+            />
+          </Stack>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary" aria-live="polite">
+              {visibles.length} de {registros.length} {registros.length === 1 ? 'registro' : 'registros'}
+            </Typography>
+            {hayFiltros ? (
+              <Button size="small" onClick={() => setFiltros(SIN_FILTROS)}>
+                Limpiar filtros
+              </Button>
+            ) : null}
+          </Stack>
+          <Tabla
+            columnas={columnas}
+            filas={visibles}
+            clave={(r) => r.id}
+            anchoMinimo={960}
+            vacio={
+              <EstadoVacio
+                icono={<SearchOffRounded fontSize="large" />}
+                titulo={registros.length ? 'Sin resultados' : 'Todavía no hay registros'}
+                texto={
+                  registros.length ? 'Ningún registro coincide con la búsqueda.' : 'Aquí aparecerán cuando se capturen.'
+                }
+              />
+            }
+          />
+          {filtros.municipio ? (
+            <Typography variant="body2" color="text.secondary">
+              Incluye las acciones de cobertura estatal, porque también alcanzan a ese municipio.
+            </Typography>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}

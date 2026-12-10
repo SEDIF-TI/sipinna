@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { Alert, Button, TextField, Typography } from '@mui/material';
+import { ApiError } from '../api/client';
+import Dialogo from './Dialogo';
+
+/** Confirmar "Aprobar" o "Regresar con observaciones" (el comentario es obligatorio al observar). */
+export default function DialogoDecision({ tipo, nombre, onCerrar, onConfirmar }) {
+  const [comentario, setComentario] = useState('');
+  const [errorCampo, setErrorCampo] = useState(null);
+  const [errorGeneral, setErrorGeneral] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const observar = tipo === 'observar';
+
+  const confirmar = async () => {
+    if (observar && !comentario.trim()) {
+      setErrorCampo('Escribe qué debe corregir la secretaría.');
+      return;
+    }
+    setErrorCampo(null);
+    setErrorGeneral(null);
+    setEnviando(true);
+    try {
+      await onConfirmar(comentario.trim());
+    } catch (e) {
+      if (e instanceof ApiError && e.detalles?.comentario) setErrorCampo(e.detalles.comentario);
+      else setErrorGeneral(e.message);
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Dialogo
+      abierto
+      titulo={observar ? 'Regresar con observaciones' : '¿Aprobar este registro?'}
+      onCerrar={onCerrar}
+      acciones={
+        <>
+          <Button onClick={onCerrar}>Cancelar</Button>
+          <Button variant="contained" color={observar ? 'error' : 'success'} loading={enviando} onClick={confirmar}>
+            {observar ? 'Regresar a la secretaría' : 'Aprobar'}
+          </Button>
+        </>
+      }
+    >
+      <Typography>
+        {observar
+          ? `«${nombre}» regresará a la secretaría para que lo corrija. Verán tu comentario al abrirlo.`
+          : `«${nombre}» quedará aprobado y la secretaría ya no podrá modificarlo.`}
+      </Typography>
+      <TextField
+        label={observar ? 'Qué debe corregir' : 'Comentario (opcional)'}
+        required={observar}
+        multiline
+        minRows={4}
+        autoFocus
+        placeholder={
+          observar ? 'ej. Falta desglosar la población por municipio.' : 'Opcional: una nota para el historial.'
+        }
+        value={comentario}
+        onChange={(e) => setComentario(e.target.value)}
+        error={!!errorCampo}
+        helperText={errorCampo ?? `${comentario.length} / 2000`}
+        slotProps={{ htmlInput: { maxLength: 2000 } }}
+      />
+      {errorGeneral ? <Alert severity="error">{errorGeneral}</Alert> : null}
+    </Dialogo>
+  );
+}

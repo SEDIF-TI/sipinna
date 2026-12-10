@@ -1,10 +1,22 @@
-// https://docs.expo.dev/guides/using-eslint/
-const { defineConfig } = require('eslint/config');
-const expoConfig = require('eslint-config-expo/flat');
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
-module.exports = defineConfig([
-  expoConfig,
+export default defineConfig([
+  globalIgnores(['dist']),
   {
-    ignores: ['dist/*'],
+    files: ['**/*.{js,jsx}'],
+    extends: [js.configs.recommended, reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    rules: {
+      // AuthContext exporta el Provider y sus hooks juntos, como es costumbre en React.
+      'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useSesion'] }],
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+    },
   },
 ]);
