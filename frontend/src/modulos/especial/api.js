@@ -71,7 +71,7 @@ export const seguimientoEspecialApi = {
   // Bandeja (permiso DAR_SEGUIMIENTO). Filtros: page, size, periodoId, secretariaId, estatus, estrategiaId, q
   bandeja: (token, f = {}) => api(`${SEGUIMIENTO}/registros${query(f)}`, { token }),
   detalle: (token, id) => api(`${SEGUIMIENTO}/registros/${id}`, { token }),
-  resumen: (token) => api(`${SEGUIMIENTO}/resumen`, { token }),
+  resumen: (token, f = {}) => api(`${SEGUIMIENTO}/resumen${query(f)}`, { token }),
   aprobar: (token, id, comentario) =>
     api(`${SEGUIMIENTO}/registros/${id}/aprobar`, { method: 'POST', body: { comentario }, token }),
   observar: (token, id, comentario) =>

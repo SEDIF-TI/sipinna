@@ -31,6 +31,9 @@ export function registrarAlNoAutorizado(fn) {
   alNoAutorizado = fn;
 }
 
+/** Tiempo máximo de espera por petición: con la red lenta, mejor avisar que dejar el botón girando. */
+const SEGUNDOS_LIMITE = 20;
+
 export async function api(ruta, { method = 'GET', body, token } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -42,8 +45,17 @@ export async function api(ruta, { method = 'GET', body, token } = {}) {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(SEGUNDOS_LIMITE * 1000),
     });
-  } catch {
+  } catch (e) {
+    if (e?.name === 'TimeoutError') {
+      throw new ApiError(
+        0,
+        method === 'GET'
+          ? 'El servidor está tardando en responder. Inténtalo de nuevo en un momento.'
+          : 'El servidor está tardando en responder. Tu captura sigue en pantalla; vuelve a intentarlo.',
+      );
+    }
     throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
   }
 

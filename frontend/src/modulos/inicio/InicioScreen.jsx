@@ -19,9 +19,13 @@ import CheckRounded from '@mui/icons-material/CheckRounded';
 import ReplyRounded from '@mui/icons-material/ReplyRounded';
 import EditNoteOutlined from '@mui/icons-material/EditNoteOutlined';
 import DoneAllRounded from '@mui/icons-material/DoneAllRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import RestoreRounded from '@mui/icons-material/RestoreRounded';
 import { todasLasPaginas } from '../../comun/api/pagina';
 import { useAvisar } from '../../comun/avisos/Avisos';
 import Cargando from '../../comun/componentes/Cargando';
+import Dialogo from '../../comun/componentes/Dialogo';
+import { copiasPendientes } from '../../comun/hooks/useProtegerCaptura';
 import DialogoDecision from '../../comun/componentes/DialogoDecision';
 import Encabezado from '../../comun/componentes/Encabezado';
 import EstadoVacio from '../../comun/componentes/EstadoVacio';
@@ -33,6 +37,7 @@ import { formatearFecha, nombreMes } from '../../comun/fechas';
 import { useSesion } from '../auth/AuthContext';
 import { esCapturista } from '../auth/roles';
 import { EVENTO_PERIODOS, claveSinPeriodo } from '../../app/useVigilarPeriodos';
+import { EVENTO_REGISTROS } from '../../app/useVigilarRegistros';
 import { catalogoApi } from '../catalogo/api';
 import { especialApi, seguimientoEspecialApi } from '../especial/api';
 import { proespinnaApi, seguimientoApi } from '../proespinna/api';
@@ -54,7 +59,7 @@ const PROGRAMAS = [
   },
   {
     clave: 'especial',
-    nombre: 'Programa Especial',
+    nombre: 'Programa Especial NNA',
     captura: especialApi,
     revision: seguimientoEspecialApi,
     formulario: (id) => `/captura/especial/${id}`,
@@ -73,7 +78,24 @@ const FILTROS = {
 };
 
 const fechaDe = (r) => r.fechaEnvio ?? r.fechaActualizacion ?? r.fechaCreacion ?? '';
-const yaAvisado = 'sipinna.avisoObservados';
+
+/** Días completos desde una fecha ISO (para "esperando 3 días"). */
+const diasDesde = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000) : 0);
+const textoEspera = (dias) => (dias <= 0 ? 'llegó hoy' : dias === 1 ? 'esperando 1 día' : `esperando ${dias} días`);
+
+/**
+ * Orden de la tabla. Capturista: lo más reciente arriba. Quien revisa: primero lo pendiente, del envío
+ * MÁS ANTIGUO al más nuevo (el que lleva más tiempo esperando va primero); después lo demás, reciente arriba.
+ */
+function ordenar(lista, revisor) {
+  return [...lista].sort((a, b) => {
+    if (!revisor) return fechaDe(b).localeCompare(fechaDe(a));
+    const pa = sePuedeRevisar(a.estatus) ? 0 : 1;
+    const pb = sePuedeRevisar(b.estatus) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return pa === 0 ? fechaDe(a).localeCompare(fechaDe(b)) : fechaDe(b).localeCompare(fechaDe(a));
+  });
+}
 
 export default function InicioScreen() {
   const { usuario, modulos, token } = useSesion();
@@ -85,17 +107,27 @@ export default function InicioScreen() {
   const [borradoresOtros, setBorradoresOtros] = useState(null); // para quien revisa: borradores que aún no llegan
   const [hayPeriodo, setHayPeriodo] = useState(false);
   const [error, setError] = useState(null);
+  const [recarga, setRecarga] = useState(0); // sube cuando el vigilante detecta que cambió un estatus
   const [decision, setDecision] = useState(null); // { tipo: 'aprobar' | 'observar', registro }
+  const [eliminar, setEliminar] = useState(null); // borrador por eliminar
+  const [eliminando, setEliminando] = useState(false);
+  const cuenta = usuario.id ?? usuario.username;
+  // Capturas que quedaron sin guardar en este equipo (corte de red, sesión vencida, pestaña cerrada).
+  const [copias, setCopias] = useState(() => (puedeCapturar ? copiasPendientes(cuenta) : []));
 
   // El filtro vive en la URL (?programa=especial&estatus=observados): al regresar de un registro sigue igual.
   const [params, setParams] = useSearchParams();
   const programa = params.get('programa') ?? 'todos';
-  const filtro = FILTROS[params.get('estatus')] ? params.get('estatus') : null;
+  // Quien revisa abre en "Por revisar" (su trabajo del día); ?estatus=todos muestra todo.
+  const estatusUrl = params.get('estatus') ?? (puedeRevisar ? 'porRevisar' : null);
+  const filtro = FILTROS[estatusUrl] ? estatusUrl : null;
   const cambiarParam = (clave, valor) =>
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
         if (valor) n.set(clave, valor);
+        // Para quien revisa, "sin filtro" se escribe explícito: si no, volvería a "Por revisar".
+        else if (clave === 'estatus' && puedeRevisar) n.set(clave, 'todos');
         else n.delete(clave);
         return n;
       },
@@ -117,7 +149,7 @@ export default function InicioScreen() {
     ])
       .then(([pro, esp, periodos, resumenes]) => {
         if (cancelado) return;
-        setRegistros([...pro, ...esp].sort((a, b) => fechaDe(b).localeCompare(fechaDe(a))));
+        setRegistros([...pro, ...esp]);
         setHayPeriodo(periodos.length > 0);
         setBorradoresOtros(resumenes ? resumenes[0].borradores + resumenes[1].borradores : null);
       })
@@ -125,7 +157,14 @@ export default function InicioScreen() {
     return () => {
       cancelado = true;
     };
-  }, [puedeCapturar, puedeRevisar, token]);
+  }, [puedeCapturar, puedeRevisar, token, recarga]);
+
+  // Le aprobaron o regresaron algo (useVigilarRegistros): se vuelve a pedir la lista.
+  useEffect(() => {
+    const alCambiar = () => setRecarga((n) => n + 1);
+    window.addEventListener(EVENTO_REGISTROS, alCambiar);
+    return () => window.removeEventListener(EVENTO_REGISTROS, alCambiar);
+  }, []);
 
   // Si el vigilante de periodos (AppLayout) detecta que se abrió o se cerró uno, se actualizan los botones.
   useEffect(() => {
@@ -152,31 +191,35 @@ export default function InicioScreen() {
 
   const observados = useMemo(() => (registros ?? []).filter((r) => r.estatus === 'OBSERVADO'), [registros]);
 
-  // Al entrar, una gota avisa de lo que el administrador regresó (una vez por sesión), con atajo a corregir.
-  useEffect(() => {
-    if (!capturista || !observados.length) return;
-    try {
-      const clave = `${yaAvisado}.${usuario.id ?? usuario.username}`; // una vez por sesión y por cuenta
-      if (sessionStorage.getItem(clave)) return;
-      sessionStorage.setItem(clave, '1');
-    } catch {
-      // sin sessionStorage se avisa cada vez que se entra al Inicio
-    }
-    const primero = observados[0];
-    avisar(
-      observados.length === 1
-        ? `El administrador regresó «${primero.nombreActividad}» con observaciones.`
-        : `Tienes ${observados.length} registros regresados con observaciones.`,
-      { tipo: 'info', accion: { texto: 'Corregir', ruta: primero.programa.formulario(primero.id) } },
-    );
-  }, [capturista, observados, avisar, usuario.id, usuario.username]);
+  // Lo regresado se ve en el cuadro rojo de abajo; los avisos de cambios NUEVOS los da useVigilarRegistros.
 
   const delPrograma = (registros ?? []).filter((r) => programa === 'todos' || r.programa.clave === programa);
   const cuantos = (clave) => delPrograma.filter((r) => FILTROS[clave].estatus.includes(r.estatus)).length;
-  const visibles = filtro ? delPrograma.filter((r) => FILTROS[filtro].estatus.includes(r.estatus)) : delPrograma;
+  const visibles = ordenar(
+    filtro ? delPrograma.filter((r) => FILTROS[filtro].estatus.includes(r.estatus)) : delPrograma,
+    !capturista,
+  );
+  // Cola de revisión: al abrir un registro se lleva la lista para pasar al siguiente sin regresar.
+  const volverA = `/?${params.toString()}`;
+  const cola = visibles.filter((r) => sePuedeRevisar(r.estatus)).map((r) => r.programa.detalle(r.id));
+  const pendientes = (registros ?? []).filter((r) => sePuedeRevisar(r.estatus)).length;
   const tarjetas = capturista
     ? ['borradores', 'porRevisar', 'observados', 'aprobados']
     : ['porRevisar', 'observados', 'aprobados'];
+
+  const borrar = async () => {
+    setEliminando(true);
+    try {
+      await eliminar.programa.captura.eliminar(token, eliminar.id);
+      setRegistros((lista) => lista.filter((x) => x.fila !== eliminar.fila));
+      avisar(`Se eliminó el borrador «${eliminar.nombreActividad || 'Sin nombre'}».`);
+      setEliminar(null);
+    } catch (e) {
+      avisar(e.message, { tipo: 'error' });
+    } finally {
+      setEliminando(false);
+    }
+  };
 
   const decidir = async (comentario) => {
     const { tipo, registro: r } = decision;
@@ -231,8 +274,10 @@ export default function InicioScreen() {
       render: (r) => (
         <Stack spacing={0.25}>
           <ChipEstatus estatus={r.estatus} revisor={!capturista} />
-          <Typography variant="caption" color="text.secondary">
-            {formatearFecha(fechaDe(r))}
+          <Typography variant="caption" color="text.secondary" title={formatearFecha(fechaDe(r))}>
+            {!capturista && sePuedeRevisar(r.estatus)
+              ? textoEspera(diasDesde(r.fechaEnvio))
+              : formatearFecha(fechaDe(r))}
           </Typography>
         </Stack>
       ),
@@ -240,32 +285,37 @@ export default function InicioScreen() {
     {
       titulo: 'Acciones',
       alinear: 'right',
-      ancho: capturista ? 130 : 190,
+      ancho: capturista ? 150 : 200,
       render: (r) =>
         capturista ? (
-          <Button
-            size="small"
-            variant={r.estatus === 'OBSERVADO' ? 'contained' : 'outlined'}
-            color={r.estatus === 'OBSERVADO' ? 'error' : 'primary'}
-            component={RouterLink}
-            to={r.programa.formulario(r.id)}
-          >
-            {r.estatus === 'OBSERVADO' ? 'Corregir' : esEditable(r.estatus) ? 'Editar' : 'Ver'}
-          </Button>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            {r.estatus === 'BORRADOR' ? (
+              <Tooltip title="Eliminar borrador">
+                <IconButton
+                  size="small"
+                  aria-label={`Eliminar borrador ${r.nombreActividad}`}
+                  onClick={() => setEliminar(r)}
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <DeleteOutlineRounded fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <Button
+              size="small"
+              variant={r.estatus === 'OBSERVADO' ? 'contained' : 'outlined'}
+              color={r.estatus === 'OBSERVADO' ? 'error' : 'primary'}
+              component={RouterLink}
+              to={r.programa.formulario(r.id)}
+            >
+              {r.estatus === 'OBSERVADO' ? 'Corregir' : esEditable(r.estatus) ? 'Editar' : 'Ver'}
+            </Button>
+          </Stack>
         ) : (
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+          // Regresar va primero y separado de Aprobar: aprobar no se puede deshacer.
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             {sePuedeRevisar(r.estatus) ? (
               <>
-                <Tooltip title="Aprobar">
-                  <IconButton
-                    size="small"
-                    aria-label={`Aprobar ${r.nombreActividad}`}
-                    onClick={() => setDecision({ tipo: 'aprobar', registro: r })}
-                    sx={{ color: 'success.main', border: '1px solid', borderColor: 'divider' }}
-                  >
-                    <CheckRounded fontSize="small" />
-                  </IconButton>
-                </Tooltip>
                 <Tooltip title="Regresar con observaciones">
                   <IconButton
                     size="small"
@@ -276,9 +326,25 @@ export default function InicioScreen() {
                     <ReplyRounded fontSize="small" />
                   </IconButton>
                 </Tooltip>
+                <Tooltip title="Aprobar">
+                  <IconButton
+                    size="small"
+                    aria-label={`Aprobar ${r.nombreActividad}`}
+                    onClick={() => setDecision({ tipo: 'aprobar', registro: r })}
+                    sx={{ color: 'success.main', border: '1px solid', borderColor: 'divider' }}
+                  >
+                    <CheckRounded fontSize="small" />
+                  </IconButton>
+                </Tooltip>
               </>
             ) : null}
-            <Button size="small" variant="outlined" component={RouterLink} to={r.programa.detalle(r.id)}>
+            <Button
+              size="small"
+              variant="outlined"
+              component={RouterLink}
+              to={r.programa.detalle(r.id)}
+              state={{ cola, volverA }}
+            >
               {sePuedeRevisar(r.estatus) ? 'Revisar' : 'Ver'}
             </Button>
           </Stack>
@@ -290,8 +356,16 @@ export default function InicioScreen() {
     <>
       <Encabezado
         // El capturista ve solo el nombre de su dependencia; quien revisa, el saludo con su usuario.
-        titulo={capturista ? (usuario.secretaria ?? 'Sin secretaría asignada') : `Hola, ${usuario.username}`}
-        subtitulo={capturista ? undefined : 'Esto es lo que enviaron las secretarías en los dos programas.'}
+        titulo={capturista ? (usuario.secretaria ?? 'Sin secretaría asignada') : 'Bandeja de revisión'}
+        subtitulo={
+          capturista || !registros
+            ? undefined
+            : pendientes === 0
+              ? 'No hay registros pendientes. Todo lo enviado ya está revisado.'
+              : pendientes === 1
+                ? '1 registro espera tu revisión.'
+                : `${pendientes} registros esperan tu revisión. El que lleva más tiempo esperando va primero.`
+        }
         accion={
           puedeCapturar && hayPeriodo ? (
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
@@ -299,7 +373,7 @@ export default function InicioScreen() {
                 Nuevo PROESPINNA
               </Button>
               <Button variant="outlined" startIcon={<AddRounded />} component={RouterLink} to={PROGRAMAS[1].nuevo}>
-                Nuevo Programa Especial
+                Nuevo Programa Especial NNA
               </Button>
             </Stack>
           ) : null
@@ -321,11 +395,50 @@ export default function InicioScreen() {
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
 
+      {/* Lo que quedó sin guardar en este equipo: un clic y el formulario ofrece recuperarlo. */}
+      {copias.map((c) => {
+        const prog = PROGRAMAS.find((x) => x.clave === c.programa) ?? PROGRAMAS[0];
+        const descartar = () => {
+          try {
+            localStorage.removeItem(c.clave);
+          } catch {
+            // sin almacenamiento no hay copia que borrar
+          }
+          setCopias((l) => l.filter((x) => x.clave !== c.clave));
+        };
+        return (
+          <Alert
+            key={c.clave}
+            severity="info"
+            icon={<RestoreRounded />}
+            action={
+              <Stack direction="row" spacing={1}>
+                <Button color="inherit" size="small" onClick={descartar}>
+                  Descartar
+                </Button>
+                <Button
+                  color="inherit"
+                  size="small"
+                  variant="outlined"
+                  component={RouterLink}
+                  to={c.id === 'nuevo' ? prog.nuevo : prog.formulario(c.id)}
+                >
+                  Continuar
+                </Button>
+              </Stack>
+            }
+          >
+            Tienes una captura de {prog.nombre} sin guardar
+            {c.nombre !== 'Sin nombre' ? <>: «{c.nombre}»</> : null}. Puedes continuarla donde la dejaste.
+          </Alert>
+        );
+      })}
+
       {/* Cuadro de revisión: lo que el administrador regresó, con su comentario y el atajo para corregir. */}
       {capturista && observados.length ? (
         <Card sx={{ borderColor: 'error.light', bgcolor: 'rgba(179,38,30,.03)' }}>
           <CardContent>
-            <Typography variant="h3" sx={{ mb: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ mb: 0.5 }}>
               {observados.length === 1
                 ? 'Un registro necesita correcciones'
                 : `${observados.length} registros necesitan correcciones`}
@@ -381,12 +494,12 @@ export default function InicioScreen() {
         {tarjetas.map((clave) => (
           <Indicador
             key={clave}
-            titulo={FILTROS[clave].titulo}
+            titulo={capturista && clave === 'porRevisar' ? 'Enviados' : FILTROS[clave].titulo}
             valor={registros ? cuantos(clave) : undefined}
             color={FILTROS[clave].color}
             activo={filtro === clave}
             onClick={() => cambiarParam('estatus', filtro === clave ? null : clave)}
-            nota={filtro === clave ? 'Filtrando · clic para quitar' : 'Clic para filtrar'}
+            nota={filtro === clave ? 'Filtrando · clic para quitar' : undefined}
           />
         ))}
         {!capturista && borradoresOtros != null ? (
@@ -421,7 +534,7 @@ export default function InicioScreen() {
         </ToggleButtonGroup>
         {filtro ? (
           <Button size="small" onClick={() => cambiarParam('estatus', null)}>
-            Quitar filtro «{FILTROS[filtro].titulo}»
+            Ver todos
           </Button>
         ) : null}
       </Stack>
@@ -459,6 +572,26 @@ export default function InicioScreen() {
           }
         />
       ) : null}
+
+      <Dialogo
+        abierto={!!eliminar}
+        titulo="¿Eliminar este borrador?"
+        ancho="xs"
+        onCerrar={() => setEliminar(null)}
+        acciones={
+          <>
+            <Button onClick={() => setEliminar(null)}>Cancelar</Button>
+            <Button color="error" variant="contained" loading={eliminando} onClick={borrar}>
+              Eliminar
+            </Button>
+          </>
+        }
+      >
+        <Typography>
+          Se borrará «{eliminar?.nombreActividad || 'Sin nombre'}». Solo los borradores se pueden eliminar y no se puede
+          deshacer.
+        </Typography>
+      </Dialogo>
 
       {decision ? (
         <DialogoDecision

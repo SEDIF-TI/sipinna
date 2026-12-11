@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Suspense, useState } from 'react';
+import { NavLink, Outlet } from 'react-router';
 import {
   AppBar,
   Avatar,
@@ -29,8 +29,11 @@ import CambiarPasswordDialogo from '../modulos/auth/CambiarPasswordDialogo';
 import { useSesion } from '../modulos/auth/AuthContext';
 import { esCapturista, nombreDelRol } from '../modulos/auth/roles';
 import { useVigilarPeriodos } from './useVigilarPeriodos';
+import { useVigilarRegistros } from './useVigilarRegistros';
 import { menuDelUsuario } from './rutas';
-import isotipo from '../assets/isotipo-sipinna.png';
+import { ALTO_PIE } from '../comun/layout';
+import Cargando from '../comun/componentes/Cargando';
+import AvisoSesion from './AvisoSesion';
 import logoFamilias from '../assets/logo-familias-dif.png';
 
 /** "juan.perez" → "JP", "maria_lopez@dif.gob.mx" → "ML". */
@@ -44,9 +47,6 @@ function inicialesDe(username) {
     .join('')
     .toLocaleUpperCase('es-MX');
 }
-
-/** ¿La página actual es esta ruta o una de sus pantallas hijas? (/captura/nuevo cuenta como /captura) */
-const estaEn = (pathname, ruta) => (ruta === '/' ? pathname === '/' : pathname.startsWith(ruta));
 
 // Botón del menú del encabezado. NavLink le pone la clase "active" a la opción de la página actual.
 const estiloOpcion = {
@@ -81,15 +81,15 @@ const papelMenu = {
 /** Marco de todas las pantallas con sesión: encabezado con el menú y, debajo, el contenido. */
 export default function AppLayout() {
   const { usuario, modulos, token, cerrarSesion } = useSesion();
-  // Al capturista se le avisa cuando se abre o se cierra un periodo de captura.
-  useVigilarPeriodos({
+  // Al capturista se le avisa cuando se abre o se cierra un periodo y cuando le aprueban o regresan un registro.
+  const vigilar = {
     activo: esCapturista(usuario.rol) && modulos.includes('captura') && !!usuario.secretaria,
     token,
     cuenta: String(usuario.id ?? usuario.username),
-  });
-  const { pathname } = useLocation();
+  };
+  useVigilarPeriodos(vigilar);
+  useVigilarRegistros(vigilar);
   const [menuMovil, setMenuMovil] = useState(false);
-  const [anclaAdmin, setAnclaAdmin] = useState(null);
   const [anclaCuenta, setAnclaCuenta] = useState(null);
   const [saliendo, setSaliendo] = useState(false);
   const [cambiandoPassword, setCambiandoPassword] = useState(false);
@@ -99,7 +99,6 @@ export default function AppLayout() {
   const opciones = menuDelUsuario(modulos, usuario.rol).filter((o) => !o.oculto);
   const principales = opciones.filter((o) => o.grupo !== 'admin');
   const administracion = opciones.filter((o) => o.grupo === 'admin');
-  const enAdministracion = administracion.some((o) => estaEn(pathname, o.ruta));
 
   const salir = async () => {
     setSaliendo(true);
@@ -133,7 +132,6 @@ export default function AppLayout() {
           </IconButton>
 
           <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
-            <Box component="img" src={isotipo} alt="" sx={{ height: 36, width: 36 }} />
             <Typography sx={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.01em', color: 'primary.main' }}>
               SIPINNA
             </Typography>
@@ -158,23 +156,13 @@ export default function AppLayout() {
               </Button>
             ))}
 
-            {/* El desplegable solo existe si el rol tiene opciones de administración. */}
-            {administracion.length > 0 ? (
-              <>
-                <Divider orientation="vertical" flexItem sx={{ mx: 1, my: 1.5 }} />
-                <Button
-                  onClick={(e) => setAnclaAdmin(e.currentTarget)}
-                  aria-haspopup="menu"
-                  aria-expanded={anclaAdmin ? 'true' : undefined}
-                  aria-current={enAdministracion ? 'true' : undefined}
-                  startIcon={<SettingsOutlined />}
-                  endIcon={<ExpandMoreRounded />}
-                  sx={{ ...estiloOpcion, fontWeight: 600, '& .MuiButton-endIcon': { ml: 0.5 } }}
-                >
-                  Administración
-                </Button>
-              </>
-            ) : null}
+            {/* Opciones de administración (superadministrador): separadas por una línea, a la vista. */}
+            {administracion.length > 0 ? <Divider orientation="vertical" flexItem sx={{ mx: 1, my: 1.5 }} /> : null}
+            {administracion.map(({ ruta, titulo, Icono }) => (
+              <Button key={ruta} component={NavLink} to={ruta} startIcon={<Icono />} sx={estiloOpcion}>
+                {titulo}
+              </Button>
+            ))}
           </Box>
 
           <Box sx={{ flexGrow: 1, display: { md: 'none' } }} />
@@ -188,7 +176,7 @@ export default function AppLayout() {
           {/* Pastilla de la cuenta: avatar + flecha, para que se note que abre un menú. */}
           <Button
             onClick={(e) => setAnclaCuenta(e.currentTarget)}
-            aria-label={`Cuenta de ${usuario.username}`}
+            aria-label={`${inicialesDe(usuario.username)}, cuenta de ${usuario.username}`}
             aria-haspopup="menu"
             aria-expanded={anclaCuenta ? 'true' : undefined}
             endIcon={<ExpandMoreRounded sx={{ color: 'secondary.main' }} />}
@@ -212,38 +200,6 @@ export default function AppLayout() {
           </Button>
         </Toolbar>
       </AppBar>
-
-      {/* Desplegable de Administración: sale del botón que lo abrió (esquina superior izquierda). */}
-      <Menu
-        anchorEl={anclaAdmin}
-        open={!!anclaAdmin}
-        onClose={() => setAnclaAdmin(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { ...papelMenu, width: 300 } } }}
-      >
-        {administracion.map(({ ruta, titulo, descripcion, Icono }) => (
-          <MenuItem
-            key={ruta}
-            component={NavLink}
-            to={ruta}
-            onClick={() => setAnclaAdmin(null)}
-            sx={{ alignItems: 'flex-start', py: 1.25, '&.active': { bgcolor: 'rgba(115,10,33,.08)' } }}
-          >
-            <ListItemIcon sx={{ mt: 0.25, color: 'primary.main' }}>
-              <Icono />
-            </ListItemIcon>
-            <ListItemText
-              primary={titulo}
-              secondary={descripcion}
-              slotProps={{
-                primary: { sx: { fontWeight: 600, fontSize: 14 } },
-                secondary: { sx: { fontSize: 12, whiteSpace: 'normal' } },
-              }}
-            />
-          </MenuItem>
-        ))}
-      </Menu>
 
       {/* Menú de la cuenta: sale del avatar (esquina superior derecha). */}
       <Menu
@@ -292,7 +248,6 @@ export default function AppLayout() {
       <Drawer open={menuMovil} onClose={() => setMenuMovil(false)} sx={{ display: { md: 'none' } }}>
         <Box component="nav" aria-label="Menú principal" sx={{ width: 264, p: 1.5 }}>
           <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 1, py: 1.5 }}>
-            <Box component="img" src={isotipo} alt="" sx={{ height: 32, width: 32 }} />
             <Typography sx={{ fontWeight: 800, color: 'primary.main' }}>SIPINNA</Typography>
           </Stack>
           {[
@@ -338,18 +293,21 @@ export default function AppLayout() {
         </Box>
       </Drawer>
 
+      <AvisoSesion />
       <CambiarPasswordDialogo
         abierto={cambiandoPassword}
         onCerrar={() => setCambiandoPassword(false)}
         onCambiada={() => avisar('Tu contraseña se cambió. Las demás sesiones se cerraron.')}
       />
-      <Box component="main" sx={{ pb: 7 }}>
+      <Box component="main" sx={{ pb: `${ALTO_PIE + 16}px` }}>
         <Stack spacing={3} sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1240, mx: 'auto' }}>
-          <Outlet />
+          <Suspense fallback={<Cargando />}>
+            <Outlet />
+          </Suspense>
         </Stack>
       </Box>
 
-      {/* Pie fijo: siempre visible abajo. El main deja 56 px libres para que no tape la última fila. */}
+      {/* Pie fijo: siempre visible abajo. El main deja su alto libre para que no tape la última fila. */}
       <Box
         component="footer"
         sx={{
@@ -358,8 +316,11 @@ export default function AppLayout() {
           left: 0,
           right: 0,
           zIndex: (t) => t.zIndex.appBar - 1,
-          py: 1.25,
+          height: ALTO_PIE,
           px: 2,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           textAlign: 'center',
           bgcolor: 'rgba(255,255,255,.8)',
           backdropFilter: 'blur(20px) saturate(180%)',

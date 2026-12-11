@@ -10,6 +10,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { teclasRejilla } from '../../comun/formulario';
 import { EDADES_EXACTAS, gruposDeEdad, totalEdades } from './api';
 
 /**
@@ -34,6 +35,10 @@ export default function TablaEdades({ valores, onCambiar, deshabilitado }) {
         disabled={!editable}
         slotProps={{
           htmlInput: {
+            onKeyDown: teclasRejilla,
+            'data-r': edad,
+            'data-c': sexo === 'mujeres' ? 0 : 1,
+            maxLength: 6,
             inputMode: 'numeric',
             'aria-label': `${sexo === 'mujeres' ? 'Mujeres' : 'Hombres'} de ${edad} años`,
             style: { textAlign: 'right', padding: '6px 10px' },
@@ -74,7 +79,8 @@ export default function TablaEdades({ valores, onCambiar, deshabilitado }) {
 
   return (
     <Stack spacing={2}>
-      <Grid container spacing={3}>
+      {/* Enter baja por la columna (0, 1, 2… años); las flechas mueven en las 4 direcciones. */}
+      <Grid container spacing={3} data-rejilla data-enter="abajo">
         <Grid size={{ xs: 12, md: 6 }}>{mitad(EDADES_EXACTAS.slice(0, 9))}</Grid>
         <Grid size={{ xs: 12, md: 6 }}>{mitad(EDADES_EXACTAS.slice(9))}</Grid>
       </Grid>

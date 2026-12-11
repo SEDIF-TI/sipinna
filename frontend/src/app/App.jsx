@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from '../modulos/auth/AuthContext';
 import Cargando from '../comun/componentes/Cargando';
 import AppLayout from './AppLayout';
@@ -7,18 +8,57 @@ import LoginScreen from '../modulos/auth/LoginScreen';
 import RecuperarScreen from '../modulos/auth/RecuperarScreen';
 import RestablecerScreen from '../modulos/auth/RestablecerScreen';
 import SinConexionScreen from '../modulos/auth/SinConexionScreen';
-import InicioScreen from '../modulos/inicio/InicioScreen';
-import CapturaFormScreen from '../modulos/proespinna/captura/CapturaFormScreen';
-import ConsultaScreen from '../modulos/proespinna/consulta/ConsultaScreen';
-import ConsultaDetalleScreen from '../modulos/proespinna/consulta/ConsultaDetalleScreen';
-import SeguimientoDetalleScreen from '../modulos/proespinna/seguimiento/SeguimientoDetalleScreen';
-import CapturaEspecialFormScreen from '../modulos/especial/captura/CapturaEspecialFormScreen';
-import SeguimientoEspecialDetalleScreen from '../modulos/especial/seguimiento/SeguimientoEspecialDetalleScreen';
-import ConsultaEspecialScreen from '../modulos/especial/consulta/ConsultaEspecialScreen';
-import ConsultaEspecialDetalleScreen from '../modulos/especial/consulta/ConsultaEspecialDetalleScreen';
-import ReportesScreen from '../modulos/reporte/ReportesScreen';
-import PeriodosScreen from '../modulos/periodo/PeriodosScreen';
-import UsuariosScreen from '../modulos/usuario/UsuariosScreen';
+
+// Cada pantalla se descarga la primera vez que se abre (React.lazy): el capturista no baja Reportes ni
+// las pantallas de administración. Mientras llega, AppLayout muestra <Cargando> (Suspense).
+const InicioScreen = lazy(() => import('../modulos/inicio/InicioScreen'));
+const CapturaFormScreen = lazy(() => import('../modulos/proespinna/captura/CapturaFormScreen'));
+const ConsultaScreen = lazy(() => import('../modulos/proespinna/consulta/ConsultaScreen'));
+const ConsultaDetalleScreen = lazy(() => import('../modulos/proespinna/consulta/ConsultaDetalleScreen'));
+const SeguimientoDetalleScreen = lazy(() => import('../modulos/proespinna/seguimiento/SeguimientoDetalleScreen'));
+const CapturaEspecialFormScreen = lazy(() => import('../modulos/especial/captura/CapturaEspecialFormScreen'));
+const SeguimientoEspecialDetalleScreen = lazy(
+  () => import('../modulos/especial/seguimiento/SeguimientoEspecialDetalleScreen'),
+);
+const ConsultaEspecialScreen = lazy(() => import('../modulos/especial/consulta/ConsultaEspecialScreen'));
+const ConsultaEspecialDetalleScreen = lazy(() => import('../modulos/especial/consulta/ConsultaEspecialDetalleScreen'));
+const ReportesScreen = lazy(() => import('../modulos/reporte/ReportesScreen'));
+const PeriodosScreen = lazy(() => import('../modulos/periodo/PeriodosScreen'));
+const UsuariosScreen = lazy(() => import('../modulos/usuario/UsuariosScreen'));
+
+const VOLVER_A = 'sipinna.volverA';
+
+/** Sin sesión: recuerda la pantalla en la que estaba (si la sesión venció a media captura) y va al login. */
+function IrAlLogin() {
+  const { pathname, search } = useLocation();
+  if (pathname !== '/' && pathname !== '/login') {
+    try {
+      sessionStorage.setItem(VOLVER_A, pathname + search);
+    } catch {
+      // sin sessionStorage se vuelve al Inicio
+    }
+  }
+  return <Navigate to="/login" replace />;
+}
+
+/** Con sesión en /login: regresa a la pantalla recordada o al Inicio. */
+function VolverTrasLogin() {
+  let destino = '/';
+  try {
+    destino = sessionStorage.getItem(VOLVER_A) ?? '/';
+  } catch {
+    // sin sessionStorage se va al Inicio
+  }
+  // Se borra en un efecto (no al dibujar): StrictMode dibuja dos veces y la segunda ya no lo encontraría.
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(VOLVER_A);
+    } catch {
+      // nada que borrar
+    }
+  }, []);
+  return <Navigate to={destino} replace />;
+}
 
 /** Envuelve una pantalla para que solo la vea quien tiene ese módulo en su menú. */
 const permitida = (ruta, pantalla) => <RutaPermitida ruta={ruta}>{pantalla}</RutaPermitida>;
@@ -43,10 +83,12 @@ export default function App() {
         <>
           <Route path="/login" element={<LoginScreen />} />
           <Route path="/recuperar" element={<RecuperarScreen />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<IrAlLogin />} />
         </>
       ) : (
         <Route element={<AppLayout />}>
+          {/* Recién iniciada la sesión: de vuelta a donde estaba (p. ej. el formulario que capturaba). */}
+          <Route path="login" element={<VolverTrasLogin />} />
           <Route index element={<InicioScreen />} />
           {/* Las listas de Captura y Seguimiento ahora viven en el Inicio. */}
           <Route path="captura" element={<Navigate to="/" replace />} />

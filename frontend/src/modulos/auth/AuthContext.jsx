@@ -11,7 +11,7 @@ import { borrarSesion, guardarSesion, leerSesion } from './tokenStorage';
  * @typedef {{ tipo: 'cargando' }
  *   | { tipo: 'sinSesion', aviso: string | null }
  *   | { tipo: 'sinConexion' }
- *   | { tipo: 'conSesion', token: string, usuario: Usuario, modulos: Modulo[] }} Estado
+ *   | { tipo: 'conSesion', token: string, expiraEn: number, usuario: Usuario, modulos: Modulo[] }} Estado
  */
 
 /**
@@ -87,7 +87,7 @@ export function AuthProvider({ children }) {
       try {
         const perfil = await cargarPerfil(guardada.token);
         if (cancelado) return;
-        setEstado({ tipo: 'conSesion', token: guardada.token, ...perfil });
+        setEstado({ tipo: 'conSesion', token: guardada.token, expiraEn: guardada.expiraEn, ...perfil });
         programarExpiracion(guardada.expiraEn);
       } catch (e) {
         // Con 401, registrarAlNoAutorizado ya cerró la sesión.
@@ -113,7 +113,7 @@ export function AuthProvider({ children }) {
       const expiraEn = Date.now() + respuesta.expiraEnSegundos * 1000;
       const perfil = await cargarPerfil(respuesta.token);
       guardarSesion({ token: respuesta.token, expiraEn });
-      setEstado({ tipo: 'conSesion', token: respuesta.token, ...perfil });
+      setEstado({ tipo: 'conSesion', token: respuesta.token, expiraEn, ...perfil });
       programarExpiracion(expiraEn);
     },
     [programarExpiracion],
@@ -133,7 +133,7 @@ export function AuthProvider({ children }) {
       });
       const expiraEn = Date.now() + respuesta.expiraEnSegundos * 1000;
       guardarSesion({ token: respuesta.token, expiraEn });
-      setEstado((e) => (e.tipo === 'conSesion' ? { ...e, token: respuesta.token } : e));
+      setEstado((e) => (e.tipo === 'conSesion' ? { ...e, token: respuesta.token, expiraEn } : e));
       programarExpiracion(expiraEn);
     },
     [estado, programarExpiracion],

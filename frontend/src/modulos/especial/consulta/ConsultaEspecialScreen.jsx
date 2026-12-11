@@ -12,6 +12,7 @@ import EstadoVacio from '../../../comun/componentes/EstadoVacio';
 import { ChipEstatus } from '../../../comun/componentes/Estatus';
 import PestanasPrograma from '../../../comun/componentes/PestanasPrograma';
 import Selector from '../../../comun/componentes/Selector';
+import FiltrosEnFila from '../../../comun/componentes/FiltrosEnFila';
 import Tabla, { DosLineas } from '../../../comun/componentes/Tabla';
 import { useSesion } from '../../auth/AuthContext';
 import { especialApi, seguimientoEspecialApi } from '../api';
@@ -152,7 +153,7 @@ export default function ConsultaEspecialScreen() {
             value={f.texto}
             onChange={(e) => cambiar('texto')(e.target.value)}
           />
-          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
+          <FiltrosEnFila>
             {veTodo ? (
               <Selector
                 etiqueta="Secretaría"
@@ -190,7 +191,7 @@ export default function ConsultaEspecialScreen() {
               valor={f.estatus}
               onCambiar={cambiar('estatus')}
             />
-          </Stack>
+          </FiltrosEnFila>
           {hayFiltros ? (
             <Button size="small" onClick={() => setF(SIN_FILTROS)} sx={{ alignSelf: 'flex-start' }}>
               Limpiar filtros

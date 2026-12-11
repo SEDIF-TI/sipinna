@@ -142,6 +142,14 @@ export default function SecretariasTab() {
       ) : (
         <Tabla
           paginadoServidor
+          pie={
+            <Paginador
+              info={lista.info}
+              onIr={lista.irA}
+              cargando={lista.cargando}
+              nombre={['secretaría', 'secretarías']}
+            />
+          }
           columnas={columnas}
           filas={lista.filas}
           clave={(s) => s.id}
@@ -156,7 +164,6 @@ export default function SecretariasTab() {
           }
         />
       )}
-      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['secretaría', 'secretarías']} />
       <Typography variant="body2" color="text.secondary">
         Una secretaría inactiva no se puede asignar a un capturista nuevo.
       </Typography>

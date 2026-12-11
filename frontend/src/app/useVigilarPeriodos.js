@@ -54,6 +54,7 @@ export function useVigilarPeriodos({ activo, token, cuenta }) {
         avisar(`Se abrió el periodo ${p.etiqueta}. Ya puedes capturar.`, {
           tipo: 'exito',
           grupo: 'periodo',
+          importante: true,
           accion: { texto: 'Ir al inicio', ruta: '/' },
         }),
       );
@@ -61,6 +62,7 @@ export function useVigilarPeriodos({ activo, token, cuenta }) {
         avisar(`Se cerró el periodo ${p.etiqueta}. Ya no se puede capturar ni enviar en él.`, {
           tipo: 'info',
           grupo: 'periodo',
+          importante: true,
         }),
       );
       // Si ya avisamos el cierre, el Inicio no necesita repetir "No hay un periodo abierto".

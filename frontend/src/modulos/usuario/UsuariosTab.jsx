@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, InputAdornment, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
+
+// Sin letras que se confunden (0/O, 1/l/I) para que se pueda dictar o copiar a mano.
+const LETRAS = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Contraseña aleatoria de 12 caracteres con el generador seguro del navegador. */
+function generarPassword() {
+  const azar = crypto.getRandomValues(new Uint32Array(12));
+  return Array.from(azar, (n) => LETRAS[n % LETRAS.length]).join('');
+}
 import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
 import { ApiError } from '../../comun/api/client';
 import { todasLasPaginas } from '../../comun/api/pagina';
@@ -175,6 +183,9 @@ export default function UsuariosTab() {
       ) : (
         <Tabla
           paginadoServidor
+          pie={
+            <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['usuario', 'usuarios']} />
+          }
           columnas={columnas}
           filas={lista.filas}
           clave={(u) => u.id}
@@ -189,7 +200,6 @@ export default function UsuariosTab() {
           }
         />
       )}
-      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['usuario', 'usuarios']} />
       <Typography variant="body2" color="text.secondary">
         No puedes cambiar tu propio rol ni desactivar tu propia cuenta.
       </Typography>
@@ -241,6 +251,7 @@ function FormularioUsuario({ usuario, esYo, roles, secretarias, onCerrar, onGuar
   const [username, setUsername] = useState(usuario?.username ?? '');
   const [correo, setCorreo] = useState(usuario?.correo ?? '');
   const [password, setPassword] = useState('');
+  const [verPassword, setVerPassword] = useState(false);
   const [rol, setRol] = useState(usuario?.rol ?? ROLES.USUARIO);
   const [secretariaId, setSecretariaId] = useState(usuario?.secretariaId ?? '');
   const [errores, setErrores] = useState({});
@@ -339,14 +350,32 @@ function FormularioUsuario({ usuario, esYo, roles, secretarias, onCerrar, onGuar
         <TextField
           label="Contraseña inicial"
           required
-          type="password"
+          type={verPassword ? 'text' : 'password'}
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={!!errores.password}
           helperText={
-            errores.password ?? 'Compártela con la persona; después puede cambiarla con «¿Olvidaste tu contraseña?».'
+            errores.password ??
+            'Compártela con la persona por un medio seguro y pídele que la cambie al entrar (menú de su cuenta).'
           }
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setPassword(generarPassword());
+                      setVerPassword(true);
+                    }}
+                  >
+                    Generar segura
+                  </Button>
+                </InputAdornment>
+              ),
+            },
+          }}
         />
       ) : null}
       <Opciones

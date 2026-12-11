@@ -5,7 +5,9 @@ export default function Bloque({ titulo, subtitulo, children }) {
   return (
     <Card>
       <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-        <Typography variant="h3">{titulo}</Typography>
+        <Typography variant="h3" component="h2">
+          {titulo}
+        </Typography>
         {subtitulo ? (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             {subtitulo}

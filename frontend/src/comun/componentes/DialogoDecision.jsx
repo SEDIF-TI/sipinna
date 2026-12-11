@@ -1,7 +1,16 @@
 import { useState } from 'react';
-import { Alert, Button, TextField, Typography } from '@mui/material';
+import { Alert, Button, Chip, Stack, TextField, Typography } from '@mui/material';
 import { ApiError } from '../api/client';
 import Dialogo from './Dialogo';
+
+// Observaciones que se repiten mucho: un clic las agrega al comentario (se pueden editar después).
+const FRASES = [
+  'Falta desglosar la población por municipio.',
+  'Las fechas no coinciden con el mes reportado.',
+  'La descripción no explica qué se hizo ni con quién.',
+  'Revisa el total de NNA beneficiados.',
+  'La acción puntual no corresponde a la actividad.',
+];
 
 /** Confirmar "Aprobar" o "Regresar con observaciones" (el comentario es obligatorio al observar). */
 export default function DialogoDecision({ tipo, nombre, onCerrar, onConfirmar }) {
@@ -62,6 +71,20 @@ export default function DialogoDecision({ tipo, nombre, onCerrar, onConfirmar })
         helperText={errorCampo ?? `${comentario.length} / 2000`}
         slotProps={{ htmlInput: { maxLength: 2000 } }}
       />
+      {observar ? (
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }} aria-label="Frases frecuentes">
+          {FRASES.map((f) => (
+            <Chip
+              key={f}
+              label={f}
+              size="small"
+              variant="outlined"
+              disabled={comentario.includes(f)}
+              onClick={() => setComentario((c) => (c.trim() ? `${c.trim()} ${f}` : f))}
+            />
+          ))}
+        </Stack>
+      ) : null}
       {errorGeneral ? <Alert severity="error">{errorGeneral}</Alert> : null}
     </Dialogo>
   );

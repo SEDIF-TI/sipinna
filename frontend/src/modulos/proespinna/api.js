@@ -109,7 +109,7 @@ export const seguimientoApi = {
   /** Registros enviados de todas las secretarías (sin borradores), los más recientes primero. */
   bandeja: (token, f = {}) => api(`/api/seguimiento/registros${query(f)}`, { token }),
   detalle: (token, id) => api(`/api/seguimiento/registros/${id}`, { token }),
-  resumen: (token) => api('/api/seguimiento/resumen', { token }),
+  resumen: (token, f = {}) => api(`/api/seguimiento/resumen${query(f)}`, { token }),
   aprobar: (token, id, comentario) =>
     api(`/api/seguimiento/registros/${id}/aprobar`, {
       method: 'POST',

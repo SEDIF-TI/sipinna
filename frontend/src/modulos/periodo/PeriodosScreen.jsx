@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, TextField, Typography } from '@mui/material';
+import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import { ApiError } from '../../comun/api/client';
@@ -13,6 +13,8 @@ import Opciones from '../../comun/componentes/Opciones';
 import Tabla from '../../comun/componentes/Tabla';
 import { useSesion } from '../auth/AuthContext';
 import { periodosApi } from './api';
+import { seguimientoApi } from '../proespinna/api';
+import { seguimientoEspecialApi } from '../especial/api';
 import { useAvisar } from '../../comun/avisos/Avisos';
 
 const MESES = ['enero a marzo', 'abril a junio', 'julio a septiembre', 'octubre a diciembre'];
@@ -25,7 +27,8 @@ export default function PeriodosScreen() {
   const [error, setError] = useState(null);
   const avisar = useAvisar();
   const [creando, setCreando] = useState(false);
-  const [cerrar, setCerrar] = useState(null);
+  // Periodo por abrir o cerrar: { periodo, abrir, pendientes } (pendientes = borradores sin enviar).
+  const [confirmar, setConfirmar] = useState(null);
   const [cambiando, setCambiando] = useState(null);
 
   const cargar = useCallback(
@@ -54,12 +57,27 @@ export default function PeriodosScreen() {
     } catch (e) {
       setError(e.message);
     } finally {
-      setCerrar(null);
+      setConfirmar(null);
       setCambiando(null);
     }
   };
 
   const abiertos = periodos.filter((p) => p.abierto);
+
+  // Antes de cerrar se cuentan los borradores que siguen sin enviar en ese periodo, para decidir con datos.
+  const pedirConfirmacion = (periodo, abrir) => {
+    setConfirmar({ periodo, abrir, pendientes: abrir ? 0 : null });
+    if (abrir) return;
+    Promise.all([
+      seguimientoApi.resumen(token, { periodoId: periodo.id }),
+      seguimientoEspecialApi.resumen(token, { periodoId: periodo.id }),
+    ])
+      .then(([a, b]) =>
+        setConfirmar((c) => (c?.periodo.id === periodo.id ? { ...c, pendientes: a.borradores + b.borradores } : c)),
+      )
+      .catch(() => setConfirmar((c) => (c?.periodo.id === periodo.id ? { ...c, pendientes: undefined } : c)));
+  };
+  const otrosAbiertos = confirmar ? abiertos.filter((p) => p.id !== confirmar.periodo.id) : [];
 
   const columnas = [
     { titulo: 'Periodo', render: (p) => <b>{p.etiqueta}</b> },
@@ -73,7 +91,7 @@ export default function PeriodosScreen() {
       alinear: 'right',
       render: (p) =>
         p.abierto ? (
-          <Button size="small" variant="outlined" color="error" onClick={() => setCerrar(p)}>
+          <Button size="small" variant="outlined" color="error" onClick={() => pedirConfirmacion(p, false)}>
             Cerrar
           </Button>
         ) : (
@@ -82,7 +100,7 @@ export default function PeriodosScreen() {
             variant="outlined"
             color="success"
             loading={cambiando === p.id}
-            onClick={() => cambiarEstado(p, true)}
+            onClick={() => pedirConfirmacion(p, true)}
           >
             Abrir
           </Button>
@@ -148,28 +166,54 @@ export default function PeriodosScreen() {
       ) : null}
 
       <Dialogo
-        abierto={!!cerrar}
-        titulo={cerrar ? `¿Cerrar ${cerrar.etiqueta}?` : ''}
+        abierto={!!confirmar}
+        titulo={confirmar ? `¿${confirmar.abrir ? 'Abrir' : 'Cerrar'} ${confirmar.periodo.etiqueta}?` : ''}
         ancho="xs"
-        onCerrar={() => setCerrar(null)}
+        onCerrar={() => setConfirmar(null)}
         acciones={
           <>
-            <Button onClick={() => setCerrar(null)}>Cancelar</Button>
+            <Button onClick={() => setConfirmar(null)}>Cancelar</Button>
             <Button
               variant="contained"
-              color="error"
-              loading={!!cerrar && cambiando === cerrar.id}
-              onClick={() => cambiarEstado(cerrar, false)}
+              color={confirmar?.abrir ? 'success' : 'error'}
+              loading={!!confirmar && cambiando === confirmar.periodo.id}
+              onClick={() => cambiarEstado(confirmar.periodo, confirmar.abrir)}
             >
-              Cerrar periodo
+              {confirmar?.abrir ? 'Abrir periodo' : 'Cerrar periodo'}
             </Button>
           </>
         }
       >
-        <Typography>
-          Las secretarías ya no podrán crear, editar ni enviar registros de este trimestre. Puedes volver a abrirlo
-          cuando quieras.
-        </Typography>
+        {confirmar?.abrir ? (
+          <Stack spacing={1.5}>
+            <Typography>Las secretarías podrán volver a crear, editar y enviar registros de este trimestre.</Typography>
+            {otrosAbiertos.length ? (
+              <Alert severity="warning">
+                Ya está abierto {otrosAbiertos.map((p) => p.etiqueta).join(' y ')}. Quedarán abiertos los dos al mismo
+                tiempo.
+              </Alert>
+            ) : null}
+          </Stack>
+        ) : confirmar ? (
+          <Stack spacing={1.5}>
+            <Typography>
+              Las secretarías ya no podrán crear, editar ni enviar registros de este trimestre. Puedes volver a abrirlo
+              cuando quieras.
+            </Typography>
+            {confirmar.pendientes === null ? (
+              <Typography variant="body2" color="text.secondary">
+                Revisando si quedan borradores…
+              </Typography>
+            ) : confirmar.pendientes > 0 ? (
+              <Alert severity="warning">
+                Quedan <b>{confirmar.pendientes}</b> {confirmar.pendientes === 1 ? 'borrador' : 'borradores'} sin enviar
+                en este periodo. Si lo cierras, ya no podrán enviarse.
+              </Alert>
+            ) : confirmar.pendientes === 0 ? (
+              <Alert severity="success">No quedan borradores pendientes en este periodo.</Alert>
+            ) : null}
+          </Stack>
+        ) : null}
       </Dialogo>
     </>
   );

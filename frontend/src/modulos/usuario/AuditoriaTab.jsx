@@ -169,6 +169,9 @@ export default function AuditoriaTab() {
       ) : (
         <Tabla
           paginadoServidor
+          pie={
+            <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['acción', 'acciones']} />
+          }
           columnas={columnas}
           filas={lista.filas}
           clave={(e) => e.id}
@@ -186,7 +189,6 @@ export default function AuditoriaTab() {
           }
         />
       )}
-      <Paginador info={lista.info} onIr={lista.irA} cargando={lista.cargando} nombre={['acción', 'acciones']} />
       <Typography variant="body2" color="text.secondary">
         De la más reciente a la más antigua.
       </Typography>

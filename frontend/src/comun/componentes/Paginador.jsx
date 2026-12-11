@@ -11,11 +11,14 @@ export default function Paginador({ info, onIr, cargando, nombre = ['registro', 
   const desde = info.number * info.size + 1;
   const hasta = Math.min(desde + info.size - 1, info.totalElements);
   return (
-    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+    <Stack
+      direction="row"
+      sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, width: '100%' }}
+    >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <Typography variant="body2" color="text.secondary" aria-live="polite">
-          {info.totalElements === 1
-            ? `1 ${nombre[0]}`
+          {info.totalPages <= 1
+            ? `${numero(info.totalElements)} de ${numero(info.totalElements)} ${info.totalElements === 1 ? nombre[0] : nombre[1]}`
             : `${numero(desde)}–${numero(hasta)} de ${numero(info.totalElements)} ${nombre[1]}`}
         </Typography>
         {cargando ? <CircularProgress size={16} /> : null}

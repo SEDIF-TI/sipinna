@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import {
-  Alert,
-  AlertTitle,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
-import SendRounded from '@mui/icons-material/SendRounded';
+import { Alert, AlertTitle, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import { ApiError } from '../../../comun/api/client';
 import { esEditable } from '../../../comun/estatus';
 import { nombreMes } from '../../../comun/fechas';
@@ -31,6 +20,18 @@ import { mesesDelTrimestre } from '../../proespinna/api';
 import { beneficiariosVacios, especialApi, totalEdades } from '../api';
 import TablaEdades from '../TablaEdades';
 import { useAvisar } from '../../../comun/avisos/Avisos';
+import { claveCopia, useProtegerCaptura } from '../../../comun/hooks/useProtegerCaptura';
+import { AvisoCopia, DialogoSalir } from '../../../comun/componentes/ProteccionCaptura';
+import BarraAcciones from '../../../comun/componentes/BarraAcciones';
+import {
+  avisoFechasFueraDelMes,
+  FECHA_MAXIMA,
+  FECHA_MINIMA,
+  irAlPrimerError,
+  mensajeFaltantes,
+  mesRecordado,
+  recordarMes,
+} from '../../../comun/formulario';
 
 /** /captura/especial/nuevo o /captura/especial/:id */
 export default function CapturaEspecialFormScreen() {
@@ -62,9 +63,10 @@ export default function CapturaEspecialFormScreen() {
 
   const avisar = useAvisar();
   // Al terminar se regresa al Inicio (ahí están los registros); el mensaje sale como gota.
+  // Con mensaje = se guardó o envió: sale sin preguntar. Sin mensaje (Cancelar) pregunta si hay cambios.
   const volver = (mensaje) => {
     if (mensaje) avisar(mensaje);
-    navegar('/');
+    navegar('/', mensaje ? { state: { sinConfirmar: true } } : undefined);
   };
 
   if (errorCarga) {
@@ -84,22 +86,28 @@ export default function CapturaEspecialFormScreen() {
       registro={datos.registro}
       catalogos={datos.catalogos}
       secretaria={usuario.secretaria ?? ''}
+      cuenta={usuario.id ?? usuario.username}
       onVolver={volver}
       onCreado={(r) => {
         recienCreado.current = r.id;
-        navegar(`/captura/especial/${r.id}`, { replace: true });
+        navegar(`/captura/especial/${r.id}`, { replace: true, state: { sinConfirmar: true } });
       }}
     />
   );
 }
 
-function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCreado }) {
+function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver, onCreado }) {
   const { token } = useSesion();
   const [registro, setRegistro] = useState(inicial);
   const editable = !registro || esEditable(registro.estatus);
 
   const [periodoId, setPeriodoId] = useState(inicial?.periodo.id ?? catalogos.periodos[0]?.id ?? null);
-  const [mes, setMes] = useState(inicial?.mesReportado ?? null);
+  // Registro nuevo: el mes que esta cuenta usó la última vez en ese periodo (se capturan varios seguidos).
+  const [mes, setMes] = useState(() => {
+    if (inicial) return inicial.mesReportado ?? null;
+    const p = catalogos.periodos[0];
+    return p ? mesRecordado(cuenta, p.id, mesesDelTrimestre(p.trimestre)) : null;
+  });
   const [estrategiaId, setEstrategiaId] = useState(inicial?.estrategia.id ?? null);
   const [lineaId, setLineaId] = useState(inicial?.lineaAccionId ?? null);
   const [asociadaIds, setAsociadaIds] = useState(inicial?.asociadas.map((a) => a.id) ?? []);
@@ -128,6 +136,80 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
   const [historial, setHistorial] = useState(null);
   const esReenvio = registro?.estatus === 'OBSERVADO';
   const registroId = registro?.id;
+
+  // Todo lo que se captura, en un objeto: sirve para saber si hay cambios y para la copia local.
+  const valores = useMemo(
+    () => ({
+      periodoId,
+      mes,
+      estrategiaId,
+      lineaId,
+      asociadaIds,
+      otrasAsociadas,
+      nombreActividad,
+      descripcion,
+      cobertura,
+      municipioIds,
+      poblacionObjetivo,
+      sinPotencial,
+      poblacionPotencial,
+      poblacionAtendida,
+      fechaInicio,
+      fechaConclusion,
+      beneficiarios,
+      comentarios,
+    }),
+    [
+      periodoId,
+      mes,
+      estrategiaId,
+      lineaId,
+      asociadaIds,
+      otrasAsociadas,
+      nombreActividad,
+      descripcion,
+      cobertura,
+      municipioIds,
+      poblacionObjetivo,
+      sinPotencial,
+      poblacionPotencial,
+      poblacionAtendida,
+      fechaInicio,
+      fechaConclusion,
+      beneficiarios,
+      comentarios,
+    ],
+  );
+  // Lo último que confirmó el servidor (al abrir = lo que llegó; luego, lo que se guardó).
+  const [guardados, setGuardados] = useState(valores);
+  const { copia, descartarCopia, blocker } = useProtegerCaptura({
+    clave: claveCopia(cuenta, 'especial', registroId),
+    valores,
+    guardados,
+    activo: editable,
+  });
+  const recuperar = () => {
+    const v = copia.valores;
+    setPeriodoId(v.periodoId);
+    setMes(v.mes);
+    setEstrategiaId(v.estrategiaId);
+    setLineaId(v.lineaId);
+    setAsociadaIds(v.asociadaIds);
+    setOtrasAsociadas(v.otrasAsociadas);
+    setNombreActividad(v.nombreActividad);
+    setDescripcion(v.descripcion);
+    setCobertura(v.cobertura);
+    setMunicipioIds(v.municipioIds);
+    setPoblacionObjetivo(v.poblacionObjetivo);
+    setSinPotencial(v.sinPotencial);
+    setPoblacionPotencial(v.poblacionPotencial);
+    setPoblacionAtendida(v.poblacionAtendida);
+    setFechaInicio(v.fechaInicio);
+    setFechaConclusion(v.fechaConclusion);
+    setBeneficiarios(v.beneficiarios);
+    setComentarios(v.comentarios);
+    descartarCopia();
+  };
 
   useEffect(() => {
     if (!registroId) return;
@@ -190,7 +272,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
       e.beneficiarios = 'Registra al menos una niña, niño o adolescente beneficiado antes de enviar.';
     setErrores(e);
     if (Object.keys(e).length) {
-      setErrorGeneral('Revisa los campos marcados.');
+      setErrorGeneral(mensajeFaltantes(e));
+      irAlPrimerError();
       return null;
     }
     setErrorGeneral(null);
@@ -219,6 +302,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
   const persistir = async (cuerpo) => {
     const r = registro ? await especialApi.editar(token, registro.id, cuerpo) : await especialApi.crear(token, cuerpo);
     setRegistro(r);
+    setGuardados(valores); // ya no hay cambios pendientes: se borra la copia local
+    recordarMes(cuenta, periodoId, mes);
     if (!registro) onCreado(r);
     return r;
   };
@@ -226,7 +311,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
   const mostrarError = (e) => {
     if (e instanceof ApiError && e.detalles) {
       setErrores(e.detalles);
-      setErrorGeneral('Revisa los campos marcados.');
+      setErrorGeneral(mensajeFaltantes(e.detalles));
+      irAlPrimerError();
     } else {
       setErrorGeneral(e.message);
     }
@@ -281,6 +367,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
           Este registro ya se envió y no se puede modificar. Solo se edita si lo regresan con observaciones.
         </Alert>
       ) : null}
+      <AvisoCopia copia={copia} onRecuperar={recuperar} onDescartar={descartarCopia} />
       {sinPeriodo ? (
         <Alert severity="warning">
           No hay ningún periodo de captura abierto, así que no se puede guardar ni enviar.
@@ -416,6 +503,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
             etiqueta="Fecha de inicio *"
             valor={fechaInicio}
             onCambiar={setFechaInicio}
+            minima={FECHA_MINIMA}
+            maxima={fechaConclusion || FECHA_MAXIMA}
             deshabilitado={!editable}
             error={errores.fechaInicio}
           />
@@ -423,11 +512,16 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
             etiqueta="Fecha de conclusión *"
             valor={fechaConclusion}
             onCambiar={setFechaConclusion}
-            minima={fechaInicio}
+            minima={fechaInicio || FECHA_MINIMA}
+            maxima={FECHA_MAXIMA}
             deshabilitado={!editable}
             error={errores.fechaConclusion}
+            ayuda="No puede ser antes de la fecha de inicio."
           />
         </Stack>
+        {editable && avisoFechasFueraDelMes(fechaInicio, fechaConclusion, periodo?.anio, mes) ? (
+          <Alert severity="warning">{avisoFechasFueraDelMes(fechaInicio, fechaConclusion, periodo?.anio, mes)}</Alert>
+        ) : null}
       </Bloque>
 
       <Bloque titulo="6. Población">
@@ -484,7 +578,11 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
         subtitulo="Número de niñas, niños y adolescentes por sexo y edad exacta"
       >
         <TablaEdades valores={beneficiarios} onCambiar={setBeneficiarios} deshabilitado={!editable} />
-        {errores.beneficiarios ? <Alert severity="error">{errores.beneficiarios}</Alert> : null}
+        {errores.beneficiarios ? (
+          <Alert severity="error" data-error tabIndex={-1}>
+            {errores.beneficiarios}
+          </Alert>
+        ) : null}
         {avisoPoblacion ? (
           <Alert severity="warning">
             El total de NNA ({total}) es mayor que la población atendida ({atendida}). Revisa las cifras antes de
@@ -513,44 +611,18 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
 
       {errorGeneral ? <Alert severity="error">{errorGeneral}</Alert> : null}
 
-      <Paper
-        variant="outlined"
-        sx={{
-          position: 'sticky',
-          bottom: 16,
-          p: 2,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 1.5,
-          alignItems: 'center',
-          zIndex: 2,
-        }}
-      >
-        <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
-          {guardado ? `Guardado a las ${guardado}` : registro ? '' : 'Aún no se ha guardado'}
-        </Typography>
-        <Button onClick={() => onVolver()}>{editable ? 'Cancelar' : 'Volver'}</Button>
-        {editable ? (
-          <>
-            <Button
-              variant="outlined"
-              loading={guardando === 'borrador'}
-              disabled={sinPeriodo}
-              onClick={guardarBorrador}
-            >
-              Guardar borrador
-            </Button>
-            <Button
-              variant="contained"
-              endIcon={<SendRounded />}
-              disabled={!!guardando || sinPeriodo}
-              onClick={() => validar(true) && setConfirmarEnvio(true)}
-            >
-              {esReenvio ? 'Reenviar a revisión' : 'Enviar a revisión'}
-            </Button>
-          </>
-        ) : null}
-      </Paper>
+      <BarraAcciones
+        estado={guardado ? `Guardado a las ${guardado}` : registro ? '' : 'Aún no se ha guardado'}
+        editable={editable}
+        onVolver={() => onVolver()}
+        guardando={guardando}
+        deshabilitado={sinPeriodo}
+        onGuardar={guardarBorrador}
+        onEnviar={() => validar(true) && setConfirmarEnvio(true)}
+        textoEnviar={esReenvio ? 'Reenviar a revisión' : 'Enviar a revisión'}
+      />
+
+      <DialogoSalir blocker={blocker} onDescartar={descartarCopia} />
 
       <Dialogo
         abierto={confirmarEnvio}

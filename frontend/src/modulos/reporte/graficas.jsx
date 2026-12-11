@@ -9,7 +9,7 @@ export function Grafica({ titulo, children }) {
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
-        <Typography variant="h3" sx={{ mb: 1 }}>
+        <Typography variant="h3" component="h2" sx={{ mb: 1 }}>
           {titulo}
         </Typography>
         {children}
@@ -21,7 +21,7 @@ export function Grafica({ titulo, children }) {
 export function Seccion({ titulo, nota, children }) {
   return (
     <Box>
-      <Typography variant="h3" sx={{ mb: 1.5 }}>
+      <Typography variant="h3" component="h2" sx={{ mb: 1.5 }}>
         {titulo}
       </Typography>
       {children}
@@ -47,7 +47,12 @@ export function Avance({ titulo, valor, total, plano }) {
           {numero(valor)} de {numero(total)} ({pct} %)
         </Typography>
       </Stack>
-      <LinearProgress variant="determinate" value={pct} sx={{ height: 8, borderRadius: 4 }} />
+      <LinearProgress
+        variant="determinate"
+        value={pct}
+        aria-label={`${titulo}: ${pct} %`}
+        sx={{ height: 8, borderRadius: 4 }}
+      />
     </Stack>
   );
   return plano ? (

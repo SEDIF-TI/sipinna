@@ -76,14 +76,12 @@ export default function LoginScreen() {
   return (
     <PantallaPublica>
       <Stack component="form" onSubmit={enviar} noValidate spacing={2.5}>
-        <div>
-          <Typography variant="h1" sx={{ fontSize: 30, lineHeight: 1.12, letterSpacing: '-0.022em' }}>
-            Iniciar sesión
-          </Typography>
-          <Typography sx={{ mt: 1, fontSize: 15, lineHeight: 1.55, color: 'text.secondary' }}>
-            Ingresa con la cuenta que te asignó la Secretaría Ejecutiva.
-          </Typography>
-        </div>
+        <Typography
+          variant="h1"
+          sx={{ fontSize: 30, lineHeight: 1.12, letterSpacing: '-0.022em', textAlign: 'center' }}
+        >
+          Iniciar sesión
+        </Typography>
 
         <div>
           <TextField

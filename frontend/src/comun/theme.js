@@ -59,6 +59,10 @@ const tema = createTheme(
         },
       },
       MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
+      // subtitle1 se dibujaba como <h6>: rompía el orden de encabezados para los lectores de pantalla.
+      MuiTypography: { defaultProps: { variantMapping: { subtitle1: 'p', subtitle2: 'p' } } },
+      // Botones de opción sin elegir: texto más oscuro (el gris de MUI no llega al contraste 4.5:1).
+      MuiToggleButton: { styleOverrides: { root: { color: '#4A4A48' } } },
       MuiAlert: { styleOverrides: { root: { alignItems: 'center' } } },
       MuiDialogTitle: { styleOverrides: { root: { fontWeight: 700 } } },
     },

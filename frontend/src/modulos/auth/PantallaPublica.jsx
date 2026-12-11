@@ -1,11 +1,10 @@
 import { Box, Paper, Stack, Typography } from '@mui/material';
-import isotipo from '../../assets/isotipo-sipinna.png';
 import logoPuebla from '../../assets/logo-puebla.png';
 import logoFamilias from '../../assets/logo-familias-dif.png';
 
 /**
  * Marco de las pantallas sin sesión (login, recuperar, restablecer).
- * Logos institucionales arriba, una tarjeta centrada con el isotipo y el formulario, y el pie.
+ * Logos institucionales arriba, una tarjeta centrada con el nombre del sistema y el formulario, y el pie.
  * Es una sola columna, así que se ve igual en escritorio y en celular.
  */
 export default function PantallaPublica({ children }) {
@@ -64,17 +63,18 @@ export default function PantallaPublica({ children }) {
             '@media (prefers-reduced-motion: reduce)': { animation: 'aparece 200ms ease both' },
           }}
         >
-          <Stack sx={{ alignItems: 'center', gap: 0.75, mb: 2.5 }}>
-            <Box
-              component="img"
-              src={isotipo}
-              alt="Isotipo de SIPINNA"
-              sx={{ width: 96, height: 96, display: 'block' }}
-            />
-            <Typography sx={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.12em', color: 'primary.main' }}>
-              SIPINNA
-            </Typography>
-          </Stack>
+          <Typography
+            sx={{
+              textAlign: 'center',
+              mb: 2,
+              fontSize: 13,
+              fontWeight: 800,
+              letterSpacing: '0.12em',
+              color: 'primary.main',
+            }}
+          >
+            SIPINNA
+          </Typography>
           {children}
         </Paper>
       </Box>

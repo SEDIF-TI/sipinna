@@ -3,6 +3,7 @@ import {
   DataGrid,
   GridFooterContainer,
   GridPagination,
+  gridPaginationModelSelector,
   gridFilteredTopLevelRowCountSelector,
   gridRowCountSelector,
   useGridApiContext,
@@ -33,16 +34,20 @@ const estilosSemaforo = Object.fromEntries(
 );
 
 /** Pie de la tabla: "3 de 3 registros" a la izquierda y la paginación a la derecha. */
-function Pie({ nombre }) {
+function Pie({ nombre, pie }) {
   const apiRef = useGridApiContext();
   const visibles = useGridSelector(apiRef, gridFilteredTopLevelRowCountSelector);
   const total = useGridSelector(apiRef, gridRowCountSelector);
+  const { pageSize } = useGridSelector(apiRef, gridPaginationModelSelector);
+  // Paginado en el servidor: el pie lo pone la pantalla (Paginador), pero dentro del borde de la tabla.
+  if (pie) return <GridFooterContainer sx={{ px: 2 }}>{pie}</GridFooterContainer>;
   return (
     <GridFooterContainer sx={{ px: 2, flexWrap: 'wrap' }}>
       <Typography variant="body2" color="text.secondary" aria-live="polite">
         {numero(visibles)} de {numero(total)} {total === 1 ? nombre[0] : nombre[1]}
       </Typography>
-      <GridPagination />
+      {/* "Filas por página" y flechas solo cuando no cabe todo en una página. */}
+      {visibles > pageSize ? <GridPagination /> : null}
     </GridFooterContainer>
   );
 }
@@ -70,6 +75,7 @@ function Pie({ nombre }) {
  *   porPagina?: number,
  *   nombre?: [string, string],
  *   cargando?: boolean,
+ *   pie?: React.ReactNode,
  * }} props
  */
 export default function Tabla({
@@ -85,6 +91,7 @@ export default function Tabla({
   porPagina = 25,
   nombre = ['registro', 'registros'],
   cargando = false,
+  pie = null,
 }) {
   const columns = columnas.map((c, i) => ({
     field: `c${i}`,
@@ -113,7 +120,7 @@ export default function Tabla({
           disableRowSelectionOnClick
           disableColumnSelector
           localeText={esES.components.MuiDataGrid.defaultProps.localeText}
-          hideFooter={paginadoServidor}
+          hideFooter={paginadoServidor && !pie}
           pageSizeOptions={[10, 25, 50, 100]}
           initialState={{ pagination: { paginationModel: { pageSize: porPagina } } }}
           showToolbar={buscador}
@@ -130,7 +137,7 @@ export default function Tabla({
             ),
           }}
           slotProps={{
-            footer: { nombre },
+            footer: { nombre, pie },
             toolbar: {
               showQuickFilter: true,
               csvOptions: { disableToolbarButton: true },
