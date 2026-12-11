@@ -13,10 +13,12 @@ import { useSesion } from '../../auth/AuthContext';
 import { seguimientoApi } from '../api';
 import Historial from '../../../comun/componentes/Historial';
 import DetalleRegistro from '../DetalleRegistro';
+import { useAvisar } from '../../../comun/avisos/Avisos';
 
 export default function SeguimientoDetalleScreen() {
   const id = Number(useParams().id);
   const { token } = useSesion();
+  const avisar = useAvisar();
   const navegar = useNavigate();
   const [detalle, setDetalle] = useState(null);
   const [error, setError] = useState(null);
@@ -33,7 +35,7 @@ export default function SeguimientoDetalleScreen() {
     };
   }, [id, token]);
 
-  const volver = { texto: 'Bandeja de seguimiento', a: '/seguimiento' };
+  const volver = { texto: 'Inicio', a: '/' };
 
   if (error && !detalle) {
     return (
@@ -51,14 +53,12 @@ export default function SeguimientoDetalleScreen() {
   const decidir = async (comentario) => {
     if (decision === 'aprobar') await seguimientoApi.aprobar(token, r.id, comentario || null);
     else await seguimientoApi.observar(token, r.id, comentario);
-    navegar('/seguimiento', {
-      state: {
-        mensaje:
-          decision === 'aprobar'
-            ? `Se aprobó «${r.nombreActividad}».`
-            : `Se regresó «${r.nombreActividad}» a ${r.secretaria.nombre} con observaciones.`,
-      },
-    });
+    avisar(
+      decision === 'aprobar'
+        ? `Se aprobó «${r.nombreActividad}».`
+        : `Se regresó «${r.nombreActividad}» a ${r.secretaria.nombre} con observaciones.`,
+    );
+    navegar('/');
   };
 
   return (

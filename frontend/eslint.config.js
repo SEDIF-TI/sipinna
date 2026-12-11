@@ -15,7 +15,7 @@ export default defineConfig([
     },
     rules: {
       // AuthContext exporta el Provider y sus hooks juntos, como es costumbre en React.
-      'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useSesion'] }],
+      'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useSesion', 'useAvisar'] }],
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },

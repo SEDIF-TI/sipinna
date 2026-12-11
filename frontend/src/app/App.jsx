@@ -8,15 +8,11 @@ import RecuperarScreen from '../modulos/auth/RecuperarScreen';
 import RestablecerScreen from '../modulos/auth/RestablecerScreen';
 import SinConexionScreen from '../modulos/auth/SinConexionScreen';
 import InicioScreen from '../modulos/inicio/InicioScreen';
-import CapturaListaScreen from '../modulos/proespinna/captura/CapturaListaScreen';
 import CapturaFormScreen from '../modulos/proespinna/captura/CapturaFormScreen';
 import ConsultaScreen from '../modulos/proespinna/consulta/ConsultaScreen';
 import ConsultaDetalleScreen from '../modulos/proespinna/consulta/ConsultaDetalleScreen';
-import SeguimientoBandejaScreen from '../modulos/proespinna/seguimiento/SeguimientoBandejaScreen';
 import SeguimientoDetalleScreen from '../modulos/proespinna/seguimiento/SeguimientoDetalleScreen';
-import CapturaEspecialListaScreen from '../modulos/especial/captura/CapturaEspecialListaScreen';
 import CapturaEspecialFormScreen from '../modulos/especial/captura/CapturaEspecialFormScreen';
-import SeguimientoEspecialBandejaScreen from '../modulos/especial/seguimiento/SeguimientoEspecialBandejaScreen';
 import SeguimientoEspecialDetalleScreen from '../modulos/especial/seguimiento/SeguimientoEspecialDetalleScreen';
 import ConsultaEspecialScreen from '../modulos/especial/consulta/ConsultaEspecialScreen';
 import ConsultaEspecialDetalleScreen from '../modulos/especial/consulta/ConsultaEspecialDetalleScreen';
@@ -52,22 +48,20 @@ export default function App() {
       ) : (
         <Route element={<AppLayout />}>
           <Route index element={<InicioScreen />} />
-          <Route path="captura" element={permitida('/captura', <CapturaListaScreen />)} />
+          {/* Las listas de Captura y Seguimiento ahora viven en el Inicio. */}
+          <Route path="captura" element={<Navigate to="/" replace />} />
           <Route path="captura/nuevo" element={permitida('/captura', <CapturaFormScreen />)} />
           <Route path="captura/:id" element={permitida('/captura', <CapturaFormScreen />)} />
-          <Route path="captura/especial" element={permitida('/captura', <CapturaEspecialListaScreen />)} />
+          <Route path="captura/especial" element={<Navigate to="/" replace />} />
           <Route path="captura/especial/nuevo" element={permitida('/captura', <CapturaEspecialFormScreen />)} />
           <Route path="captura/especial/:id" element={permitida('/captura', <CapturaEspecialFormScreen />)} />
           <Route path="consulta" element={permitida('/consulta', <ConsultaScreen />)} />
           <Route path="consulta/:id" element={permitida('/consulta', <ConsultaDetalleScreen />)} />
           <Route path="consulta/especial" element={permitida('/consulta', <ConsultaEspecialScreen />)} />
           <Route path="consulta/especial/:id" element={permitida('/consulta', <ConsultaEspecialDetalleScreen />)} />
-          <Route path="seguimiento" element={permitida('/seguimiento', <SeguimientoBandejaScreen />)} />
+          <Route path="seguimiento" element={<Navigate to="/" replace />} />
           <Route path="seguimiento/:id" element={permitida('/seguimiento', <SeguimientoDetalleScreen />)} />
-          <Route
-            path="seguimiento/especial"
-            element={permitida('/seguimiento', <SeguimientoEspecialBandejaScreen />)}
-          />
+          <Route path="seguimiento/especial" element={<Navigate to="/" replace />} />
           <Route
             path="seguimiento/especial/:id"
             element={permitida('/seguimiento', <SeguimientoEspecialDetalleScreen />)}

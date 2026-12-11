@@ -39,6 +39,7 @@ import {
 } from '../api';
 import Bloque from '../../../comun/componentes/Bloque';
 import Historial from '../../../comun/componentes/Historial';
+import { useAvisar } from '../../../comun/avisos/Avisos';
 
 /** /captura/nuevo o /captura/:id. Carga catálogos (y el registro si hay id) y luego muestra el formulario. */
 export default function CapturaFormScreen() {
@@ -71,7 +72,12 @@ export default function CapturaFormScreen() {
     };
   }, [id, token]);
 
-  const volver = (mensaje) => navegar('/captura', { state: mensaje ? { mensaje } : undefined });
+  const avisar = useAvisar();
+  // Al terminar se regresa al Inicio (ahí están los registros); el mensaje sale como gota.
+  const volver = (mensaje) => {
+    if (mensaje) avisar(mensaje);
+    navegar('/');
+  };
 
   if (errorCarga) {
     return (
@@ -289,7 +295,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
   return (
     <>
       <Encabezado
-        volver={{ texto: 'Mis registros', a: '/captura' }}
+        volver={{ texto: 'Inicio', a: '/' }}
         titulo={registro ? 'Registro PROESPINNA' : 'Nuevo registro PROESPINNA'}
         subtitulo={`${secretaria}${editable ? ' · Los campos con * son obligatorios.' : ''}`}
         accion={registro ? <ChipEstatus estatus={registro.estatus} /> : null}

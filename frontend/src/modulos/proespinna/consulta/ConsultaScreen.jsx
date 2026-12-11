@@ -59,22 +59,33 @@ export default function ConsultaScreen() {
   const columnas = [
     {
       titulo: 'Programa o actividad',
+      flex: 2.2,
+      valor: (r) => r.nombreActividad,
       render: (r) => <DosLineas principal={r.nombreActividad} secundario={r.secretaria.nombre} />,
     },
-    { titulo: 'Estrategia', render: (r) => r.estrategia.clave },
+    { titulo: 'Capturó', ancho: 130, valor: (r) => r.creadoPor, render: (r) => r.creadoPor },
+    { titulo: 'Estrategia', ancho: 110, valor: (r) => r.estrategia.clave, render: (r) => r.estrategia.clave },
     {
       titulo: 'Periodo',
+      valor: (r) => `${r.periodo.etiqueta} ${String(r.mesReportado ?? 0).padStart(2, '0')}`,
       render: (r) => <DosLineas principal={r.periodo.etiqueta} secundario={nombreMes(r.mesReportado)} />,
     },
     {
       titulo: 'Cobertura',
       render: (r) => (r.cobertura === 'ESTATAL' ? 'Estatal' : r.municipios.map((m) => m.nombre).join(', ')),
     },
-    { titulo: 'NNA', alinear: 'right', render: (r) => r.totalNna.toLocaleString('es-MX') },
-    { titulo: 'Estatus', render: (r) => <ChipEstatus estatus={r.estatus} /> },
+    {
+      titulo: 'NNA',
+      alinear: 'right',
+      ancho: 80,
+      valor: (r) => r.totalNna,
+      render: (r) => r.totalNna.toLocaleString('es-MX'),
+    },
+    { titulo: 'Estatus', ancho: 130, valor: (r) => r.estatus, render: (r) => <ChipEstatus estatus={r.estatus} /> },
     {
       titulo: 'Acción',
       alinear: 'right',
+      ancho: 100,
       render: (r) => (
         <Button size="small" variant="outlined" component={RouterLink} to={`/consulta/${r.id}`}>
           Ver
@@ -90,7 +101,7 @@ export default function ConsultaScreen() {
         subtitulo={
           veTodo
             ? 'Registros enviados por todas las secretarías.'
-            : `Registros de ${usuario.secretaria ?? 'tu secretaría'}.`
+            : `Tu histórico: todos los registros de ${usuario.secretaria ?? 'tu secretaría'}, de todos los periodos.`
         }
       />
       <PestanasPrograma base="/consulta" actual="proespinna" />
@@ -156,21 +167,17 @@ export default function ConsultaScreen() {
               onCambiar={cambiar('estatus')}
             />
           </Stack>
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-            <Typography variant="body2" color="text.secondary" aria-live="polite">
-              {visibles.length} de {registros.length} {registros.length === 1 ? 'registro' : 'registros'}
-            </Typography>
-            {hayFiltros ? (
-              <Button size="small" onClick={() => setFiltros(SIN_FILTROS)}>
-                Limpiar filtros
-              </Button>
-            ) : null}
-          </Stack>
+          {hayFiltros ? (
+            <Button size="small" onClick={() => setFiltros(SIN_FILTROS)} sx={{ alignSelf: 'flex-start' }}>
+              Limpiar filtros
+            </Button>
+          ) : null}
           <Tabla
             columnas={columnas}
             filas={visibles}
             clave={(r) => r.id}
-            anchoMinimo={960}
+            estatus={(r) => r.estatus}
+            anchoMinimo={1040}
             vacio={
               <EstadoVacio
                 icono={<SearchOffRounded fontSize="large" />}

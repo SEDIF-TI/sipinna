@@ -7,7 +7,8 @@
 
 export const ESTATUS = {
   BORRADOR: { texto: 'Borrador', fondo: '#EEEEF2', color: '#45455A' },
-  ENVIADO: { texto: 'Enviado', fondo: '#E0ECFF', color: '#1D4ED8' },
+  // Ámbar como el semáforo de las tablas: enviado = esperando revisión.
+  ENVIADO: { texto: 'Enviado', fondo: '#FEF3C7', color: '#92400E' },
   // (el revisor lo ve como "Por revisar")
   EN_REVISION: { texto: 'En revisión', fondo: '#FEF3C7', color: '#92400E' },
   OBSERVADO: { texto: 'Observado', fondo: '#FDE2E1', color: '#B3261E' },

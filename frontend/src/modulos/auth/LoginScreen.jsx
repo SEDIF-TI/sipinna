@@ -16,8 +16,6 @@ const estiloCampo = {
     minHeight: 52,
     borderRadius: '14px',
     transition: 'box-shadow 160ms cubic-bezier(.2,.8,.2,1)',
-    '&.Mui-focused': { boxShadow: '0 0 0 4px rgba(115,10,33,.12)' },
-    '&.Mui-error.Mui-focused': { boxShadow: '0 0 0 4px rgba(179,38,30,.10)' },
   },
   '& .MuiOutlinedInput-notchedOutline': { borderWidth: '1.5px' },
   '& .MuiFormHelperText-root': { mx: 0, fontWeight: 500 },
@@ -159,7 +157,7 @@ export default function LoginScreen() {
                       edge="end"
                       sx={{ borderRadius: '10px', '&:active': { transform: 'scale(.9)' } }}
                     >
-                      {mostrar ? <VisibilityOffOutlined /> : <VisibilityOutlined />}
+                      {mostrar ? < VisibilityOutlined /> : < VisibilityOffOutlined />} 
                     </IconButton>
                   </InputAdornment>
                 ),
@@ -191,7 +189,7 @@ export default function LoginScreen() {
             borderRadius: '14px',
             fontSize: 16,
             fontWeight: 700,
-            boxShadow: '0 6px 16px rgba(115,10,33,.25)',
+            boxShadow: '0 6px 16px rgba(233, 11, 59, 0.13)',
             // Responde al presionar, no al soltar.
             transition: 'transform 100ms ease-out, background-color 160ms ease',
             '&:active': { transform: 'scale(.97)' },

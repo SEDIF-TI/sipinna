@@ -1,62 +1,169 @@
-import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { Box, Paper, Stack, Typography } from '@mui/material';
+import {
+  DataGrid,
+  GridFooterContainer,
+  GridPagination,
+  gridFilteredTopLevelRowCountSelector,
+  gridRowCountSelector,
+  useGridApiContext,
+  useGridSelector,
+} from '@mui/x-data-grid';
+import { esES } from '@mui/x-data-grid/locales';
+
+const numero = (n) => n.toLocaleString('es-MX');
+
+// Semáforo: el color de la fila dice en qué va cada registro, sin leer la columna de estatus.
+// Verde = aprobado, ámbar = esperando revisión, rojo = regresado con observaciones, sin color = borrador.
+const SEMAFORO = {
+  APROBADO: { fondo: 'rgba(30,123,52,.06)', borde: '#1E7B34' },
+  ENVIADO: { fondo: 'rgba(196,140,0,.07)', borde: '#C48C00' },
+  EN_REVISION: { fondo: 'rgba(196,140,0,.07)', borde: '#C48C00' },
+  OBSERVADO: { fondo: 'rgba(179,38,30,.06)', borde: '#B3261E' },
+};
+const estilosSemaforo = Object.fromEntries(
+  Object.entries(SEMAFORO).map(([estatus, { fondo, borde }]) => [
+    `& .estatus-${estatus}`,
+    {
+      bgcolor: fondo,
+      // Franja de color a la izquierda de la fila.
+      '& .MuiDataGrid-cell:first-of-type': { boxShadow: `inset 4px 0 0 ${borde}` },
+      '&:hover': { bgcolor: fondo, filter: 'brightness(.98)' },
+    },
+  ]),
+);
+
+/** Pie de la tabla: "3 de 3 registros" a la izquierda y la paginación a la derecha. */
+function Pie({ nombre }) {
+  const apiRef = useGridApiContext();
+  const visibles = useGridSelector(apiRef, gridFilteredTopLevelRowCountSelector);
+  const total = useGridSelector(apiRef, gridRowCountSelector);
+  return (
+    <GridFooterContainer sx={{ px: 2, flexWrap: 'wrap' }}>
+      <Typography variant="body2" color="text.secondary" aria-live="polite">
+        {numero(visibles)} de {numero(total)} {total === 1 ? nombre[0] : nombre[1]}
+      </Typography>
+      <GridPagination />
+    </GridFooterContainer>
+  );
+}
 
 /**
- * Tabla a partir de una lista de columnas. En pantallas angostas se desplaza a los lados.
+ * Tabla común de todo el sistema (MUI X DataGrid). Se usa igual que antes: una lista de columnas
+ * con `render`. Lo nuevo es opcional:
+ * - `valor` en una columna: el dato con el que se ordena y se busca (sin él, la columna no se ordena).
+ * - `estatus`: pinta la fila con el semáforo.
+ * - `buscador`: barra de búsqueda rápida arriba.
+ * - `paginadoServidor`: la pantalla ya pagina con el backend (usa su <Paginador> abajo), así que la tabla no pone pie.
  *
  * @template T
  * @param {{
- *   columnas: { titulo: string, render: (fila: T) => React.ReactNode, alinear?: 'right', ancho?: number | string }[],
+ *   columnas: { titulo: string, render: (fila: T) => React.ReactNode, valor?: (fila: T) => string | number,
+ *               alinear?: 'right', ancho?: number | string, flex?: number }[],
  *   filas: T[],
  *   clave: (fila: T) => string | number,
  *   atenuar?: (fila: T) => boolean,
+ *   estatus?: (fila: T) => string,
  *   vacio?: React.ReactNode,
  *   anchoMinimo?: number,
+ *   buscador?: boolean,
+ *   paginadoServidor?: boolean,
+ *   porPagina?: number,
+ *   nombre?: [string, string],
+ *   cargando?: boolean,
  * }} props
  */
-export default function Tabla({ columnas, filas, clave, atenuar, vacio, anchoMinimo = 720 }) {
+export default function Tabla({
+  columnas,
+  filas,
+  clave,
+  atenuar,
+  estatus,
+  vacio,
+  anchoMinimo = 720,
+  buscador = false,
+  paginadoServidor = false,
+  porPagina = 25,
+  nombre = ['registro', 'registros'],
+  cargando = false,
+}) {
+  const columns = columnas.map((c, i) => ({
+    field: `c${i}`,
+    headerName: c.titulo,
+    // Ancho fijo si lo trae; si no, se reparten el espacio.
+    ...(typeof c.ancho === 'number' ? { width: c.ancho } : { flex: c.flex ?? 1, minWidth: 110 }),
+    align: c.alinear ?? 'left',
+    headerAlign: c.alinear ?? 'left',
+    sortable: !!c.valor,
+    filterable: !!c.valor,
+    disableColumnMenu: !c.valor,
+    valueGetter: c.valor ? (_, fila) => c.valor(fila) : () => '',
+    renderCell: ({ row }) => c.render(row),
+  }));
+
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table sx={{ minWidth: anchoMinimo }}>
-        <TableHead>
-          <TableRow>
-            {columnas.map((c) => (
-              <TableCell key={c.titulo} align={c.alinear} sx={{ width: c.ancho }}>
-                {c.titulo}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {filas.length === 0 && vacio ? (
-            <TableRow>
-              <TableCell colSpan={columnas.length} sx={{ borderBottom: 0 }}>
-                {vacio}
-              </TableCell>
-            </TableRow>
-          ) : null}
-          {filas.map((f) => (
-            <TableRow
-              key={clave(f)}
-              hover
-              sx={atenuar?.(f) ? { bgcolor: '#FAF9F7', '& td': { color: 'text.secondary' } } : undefined}
-            >
-              {columnas.map((c) => (
-                <TableCell key={c.titulo} align={c.alinear}>
-                  {c.render(f)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
+      <Box sx={{ minWidth: anchoMinimo }}>
+        <DataGrid
+          rows={filas}
+          columns={columns}
+          getRowId={clave}
+          loading={cargando}
+          autoHeight
+          getRowHeight={() => 'auto'}
+          disableRowSelectionOnClick
+          disableColumnSelector
+          localeText={esES.components.MuiDataGrid.defaultProps.localeText}
+          hideFooter={paginadoServidor}
+          pageSizeOptions={[10, 25, 50, 100]}
+          initialState={{ pagination: { paginationModel: { pageSize: porPagina } } }}
+          showToolbar={buscador}
+          getRowClassName={({ row }) =>
+            [estatus ? `estatus-${estatus(row)}` : '', atenuar?.(row) ? 'atenuada' : ''].join(' ')
+          }
+          slots={{
+            footer: Pie,
+            noRowsOverlay: () => <Stack sx={{ height: '100%', justifyContent: 'center', p: 2 }}>{vacio ?? null}</Stack>,
+            noResultsOverlay: () => (
+              <Stack sx={{ height: '100%', justifyContent: 'center', alignItems: 'center', p: 2 }}>
+                <Typography color="text.secondary">Ningún registro coincide con la búsqueda.</Typography>
+              </Stack>
+            ),
+          }}
+          slotProps={{
+            footer: { nombre },
+            toolbar: {
+              showQuickFilter: true,
+              csvOptions: { disableToolbarButton: true },
+              printOptions: { disableToolbarButton: true },
+              quickFilterProps: { debounceMs: 250 },
+            },
+          }}
+          sx={{
+            border: 0,
+            '--DataGrid-overlayHeight': vacio ? '240px' : '120px',
+            '& .MuiDataGrid-columnHeaders': { bgcolor: '#FAF9F7' },
+            '& .MuiDataGrid-columnHeaderTitle': {
+              fontSize: 12,
+              fontWeight: 700,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'text.secondary',
+            },
+            '& .MuiDataGrid-cell': { py: 1.5, display: 'flex', alignItems: 'center', lineHeight: 1.4 },
+            '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': { outline: 'none' },
+            '& .atenuada .MuiDataGrid-cell': { color: 'text.secondary' },
+            ...estilosSemaforo,
+          }}
+        />
+      </Box>
+    </Paper>
   );
 }
 
 /** Texto principal arriba y uno secundario (gris) abajo, dentro de una celda. */
 export function DosLineas({ principal, secundario }) {
   return (
-    <>
+    <div>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {principal}
       </Typography>
@@ -65,6 +172,6 @@ export function DosLineas({ principal, secundario }) {
           {secundario}
         </Typography>
       ) : null}
-    </>
+    </div>
   );
 }

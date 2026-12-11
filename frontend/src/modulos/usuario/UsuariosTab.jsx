@@ -16,13 +16,14 @@ import { useDiferido, usePaginado } from '../../comun/hooks/usePaginado';
 import { useSesion } from '../auth/AuthContext';
 import { nombreDelRol, ROLES } from '../auth/roles';
 import { adminApi } from './api';
+import { useAvisar } from '../../comun/avisos/Avisos';
 
 export default function UsuariosTab() {
   const { token, usuario: yo } = useSesion();
   const [secretarias, setSecretarias] = useState([]);
   const [roles, setRoles] = useState([]);
   const [error, setError] = useState(null);
-  const [exito, setExito] = useState(null);
+  const avisar = useAvisar();
   const [buscar, setBuscar] = useState('');
   const [filtroRol, setFiltroRol] = useState('TODOS');
   const [filtroEstado, setFiltroEstado] = useState('todos');
@@ -63,7 +64,7 @@ export default function UsuariosTab() {
 
   const terminado = async (mensaje) => {
     setModal(null);
-    setExito(mensaje);
+    avisar(mensaje);
     setError(null);
     lista.recargar();
     await cargarCatalogos();
@@ -71,7 +72,6 @@ export default function UsuariosTab() {
 
   const cambiarEstado = async (u, activo) => {
     setCambiandoEstado(u.id);
-    setExito(null);
     try {
       await adminApi.estadoUsuario(token, u.id, activo);
       await terminado(activo ? `Se activó a ${u.username}.` : `Se desactivó a ${u.username}.`);
@@ -144,7 +144,6 @@ export default function UsuariosTab() {
           startIcon={<AddRounded />}
           sx={{ flexShrink: 0 }}
           onClick={() => {
-            setExito(null);
             setModal({ tipo: 'nuevo' });
           }}
         >
@@ -169,14 +168,13 @@ export default function UsuariosTab() {
           ]}
         />
       </Stack>
-
-      {exito ? <Alert severity="success">{exito}</Alert> : null}
       {error || lista.error ? <Alert severity="error">{error ?? lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (
         <Cargando />
       ) : (
         <Tabla
+          paginadoServidor
           columnas={columnas}
           filas={lista.filas}
           clave={(u) => u.id}

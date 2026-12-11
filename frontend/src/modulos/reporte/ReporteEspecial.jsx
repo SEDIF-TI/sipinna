@@ -131,7 +131,7 @@ export default function ReporteEspecial({ r }) {
         <Grid size={{ xs: 12, md: 6 }}>
           {r.colaboracion.length ? (
             <Seccion titulo="Instancias que más colaboran">
-              <TablaGrupos filas={r.colaboracion} columna="Instancia" sinNna etiquetaAcciones="Registros" />
+              <TablaGrupos filas={r.colaboracion} columna="Instancia" sinNna secretarias etiquetaAcciones="Registros" />
             </Seccion>
           ) : null}
         </Grid>

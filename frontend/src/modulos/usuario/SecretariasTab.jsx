@@ -13,11 +13,12 @@ import Tabla from '../../comun/componentes/Tabla';
 import { useDiferido, usePaginado } from '../../comun/hooks/usePaginado';
 import { useSesion } from '../auth/AuthContext';
 import { adminApi } from './api';
+import { useAvisar } from '../../comun/avisos/Avisos';
 
 export default function SecretariasTab() {
   const { token } = useSesion();
   const [error, setError] = useState(null);
-  const [exito, setExito] = useState(null);
+  const avisar = useAvisar();
   const [buscar, setBuscar] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todas');
   // { tipo: 'nueva' } | { tipo: 'editar' | 'desactivar', secretaria } | null
@@ -39,14 +40,13 @@ export default function SecretariasTab() {
 
   const terminado = (mensaje) => {
     setModal(null);
-    setExito(mensaje);
+    avisar(mensaje);
     setError(null);
     lista.recargar();
   };
 
   const cambiarEstado = async (s, activo) => {
     setCambiandoEstado(s.id);
-    setExito(null);
     try {
       await adminApi.estadoSecretaria(token, s.id, activo);
       terminado(activo ? `Se activó ${s.nombre}.` : `Se desactivó ${s.nombre}.`);
@@ -119,7 +119,6 @@ export default function SecretariasTab() {
           startIcon={<AddRounded />}
           sx={{ flexShrink: 0 }}
           onClick={() => {
-            setExito(null);
             setModal({ tipo: 'nueva' });
           }}
         >
@@ -136,14 +135,13 @@ export default function SecretariasTab() {
           { valor: 'inactivas', texto: 'Inactivas' },
         ]}
       />
-
-      {exito ? <Alert severity="success">{exito}</Alert> : null}
       {error || lista.error ? <Alert severity="error">{error ?? lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (
         <Cargando />
       ) : (
         <Tabla
+          paginadoServidor
           columnas={columnas}
           filas={lista.filas}
           clave={(s) => s.id}

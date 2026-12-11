@@ -1,17 +1,16 @@
+import { Children } from 'react';
 import { Card, CardActionArea, CardContent, Grid, Typography } from '@mui/material';
 
 /** Fila de tarjetas de resumen (4 por fila en escritorio, 2 en tablet, 1 en celular). */
 export function Indicadores({ children }) {
   return (
     <Grid container spacing={2}>
-      {[]
-        .concat(children)
-        .filter(Boolean)
-        .map((hijo, i) => (
-          <Grid key={i} size={{ xs: 12, sm: 6, md: 3 }}>
-            {hijo}
-          </Grid>
-        ))}
+      {/* Children.toArray aplana listas dentro de listas (tarjetas hechas con map + una suelta) y quita los null. */}
+      {Children.toArray(children).map((hijo) => (
+        <Grid key={hijo.key} size={{ xs: 12, sm: 6, md: 3 }}>
+          {hijo}
+        </Grid>
+      ))}
     </Grid>
   );
 }

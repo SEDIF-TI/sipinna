@@ -13,6 +13,7 @@ import Opciones from '../../comun/componentes/Opciones';
 import Tabla from '../../comun/componentes/Tabla';
 import { useSesion } from '../auth/AuthContext';
 import { periodosApi } from './api';
+import { useAvisar } from '../../comun/avisos/Avisos';
 
 const MESES = ['enero a marzo', 'abril a junio', 'julio a septiembre', 'octubre a diciembre'];
 
@@ -22,7 +23,7 @@ export default function PeriodosScreen() {
   const [periodos, setPeriodos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
-  const [exito, setExito] = useState(null);
+  const avisar = useAvisar();
   const [creando, setCreando] = useState(false);
   const [cerrar, setCerrar] = useState(null);
   const [cambiando, setCambiando] = useState(null);
@@ -46,10 +47,9 @@ export default function PeriodosScreen() {
 
   const cambiarEstado = async (p, abierto) => {
     setCambiando(p.id);
-    setExito(null);
     try {
       await periodosApi.estado(token, p.id, abierto);
-      setExito(abierto ? `Se abrió ${p.etiqueta}.` : `Se cerró ${p.etiqueta}.`);
+      avisar(abierto ? `Se abrió ${p.etiqueta}.` : `Se cerró ${p.etiqueta}.`);
       await cargar();
     } catch (e) {
       setError(e.message);
@@ -100,7 +100,6 @@ export default function PeriodosScreen() {
             variant="contained"
             startIcon={<AddRounded />}
             onClick={() => {
-              setExito(null);
               setCreando(true);
             }}
           >
@@ -116,7 +115,6 @@ export default function PeriodosScreen() {
           <Alert severity="warning">No hay ningún trimestre abierto: nadie puede capturar en este momento.</Alert>
         )
       ) : null}
-      {exito ? <Alert severity="success">{exito}</Alert> : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
 
       {cargando ? (
@@ -143,7 +141,7 @@ export default function PeriodosScreen() {
           onCerrar={() => setCreando(false)}
           onCreado={async (p) => {
             setCreando(false);
-            setExito(`Se creó ${p.etiqueta}${p.abierto ? ' y quedó abierto' : ' (cerrado)'}.`);
+            avisar(`Se creó ${p.etiqueta}${p.abierto ? ' y quedó abierto' : ' (cerrado)'}.`);
             await cargar();
           }}
         />

@@ -1,5 +1,5 @@
 import { Box, Card, CardContent, LinearProgress, Stack, Typography } from '@mui/material';
-import Tabla from '../../comun/componentes/Tabla';
+import Tabla, { DosLineas } from '../../comun/componentes/Tabla';
 import { numero } from '../../comun/texto';
 
 // Piezas que usan los reportes de los dos programas.
@@ -60,9 +60,21 @@ export function Avance({ titulo, valor, total, plano }) {
 }
 
 /** Tabla de "Grupo" (id, clave, nombre, acciones, nna) que manda el backend. */
-export function TablaGrupos({ filas, columna, sinNna, etiquetaAcciones = 'Acciones' }) {
+// `secretarias`: la clave de una secretaría son sus siglas; se muestra el nombre completo y las siglas abajo.
+export function TablaGrupos({ filas, columna, sinNna, secretarias, etiquetaAcciones = 'Acciones' }) {
   const columnas = [
-    { titulo: columna, render: (g) => (g.clave ? `${g.clave} ${g.nombre}` : g.nombre) },
+    {
+      titulo: columna,
+      valor: (g) => g.nombre,
+      render: (g) =>
+        secretarias ? (
+          <DosLineas principal={g.nombre} secundario={g.clave} />
+        ) : g.clave ? (
+          `${g.clave} ${g.nombre}`
+        ) : (
+          g.nombre
+        ),
+    },
     { titulo: etiquetaAcciones, alinear: 'right', render: (g) => numero(g.acciones) },
   ];
   if (!sinNna) columnas.push({ titulo: 'NNA', alinear: 'right', render: (g) => numero(g.nna) });
@@ -77,7 +89,12 @@ export function TablaAvanceSecretarias({ filas }) {
       filas={filas}
       clave={(s) => s.id}
       columnas={[
-        { titulo: 'Secretaría', render: (s) => <b>{s.siglas || s.nombre}</b> },
+        {
+          titulo: 'Secretaría',
+          flex: 2,
+          valor: (s) => s.nombre,
+          render: (s) => <DosLineas principal={s.nombre} secundario={s.siglas} />,
+        },
         { titulo: 'Aprobados', alinear: 'right', render: (s) => numero(s.aprobados) },
         { titulo: 'Por revisar', alinear: 'right', render: (s) => numero(s.porRevisar) },
         { titulo: 'Observados', alinear: 'right', render: (s) => numero(s.observados) },

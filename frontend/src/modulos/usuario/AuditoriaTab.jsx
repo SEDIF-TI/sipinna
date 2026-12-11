@@ -168,6 +168,7 @@ export default function AuditoriaTab() {
         <Cargando />
       ) : (
         <Tabla
+          paginadoServidor
           columnas={columnas}
           filas={lista.filas}
           clave={(e) => e.id}

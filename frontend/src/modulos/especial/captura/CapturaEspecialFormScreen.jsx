@@ -30,6 +30,7 @@ import { catalogoApi } from '../../catalogo/api';
 import { mesesDelTrimestre } from '../../proespinna/api';
 import { beneficiariosVacios, especialApi, totalEdades } from '../api';
 import TablaEdades from '../TablaEdades';
+import { useAvisar } from '../../../comun/avisos/Avisos';
 
 /** /captura/especial/nuevo o /captura/especial/:id */
 export default function CapturaEspecialFormScreen() {
@@ -59,7 +60,12 @@ export default function CapturaEspecialFormScreen() {
     };
   }, [id, token]);
 
-  const volver = (mensaje) => navegar('/captura/especial', { state: mensaje ? { mensaje } : undefined });
+  const avisar = useAvisar();
+  // Al terminar se regresa al Inicio (ahí están los registros); el mensaje sale como gota.
+  const volver = (mensaje) => {
+    if (mensaje) avisar(mensaje);
+    navegar('/');
+  };
 
   if (errorCarga) {
     return (
@@ -264,7 +270,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, onVolver, onCrea
   return (
     <>
       <Encabezado
-        volver={{ texto: 'Mis registros del Programa Especial', a: '/captura/especial' }}
+        volver={{ texto: 'Inicio', a: '/' }}
         titulo={registro ? 'Registro · Programa Especial NNA' : 'Nuevo registro · Programa Especial NNA'}
         subtitulo={`${secretaria}${editable ? ' · Los campos con * son obligatorios.' : ''}`}
         accion={registro ? <ChipEstatus estatus={registro.estatus} /> : null}

@@ -122,7 +122,7 @@ export default function ReporteProespinna({ r }) {
               : null
           }
         >
-          <TablaGrupos filas={r.colaboracion} columna="Dependencia" sinNna />
+          <TablaGrupos filas={r.colaboracion} columna="Dependencia" sinNna secretarias />
         </Seccion>
       ) : null}
     </>
