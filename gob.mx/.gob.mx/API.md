@@ -6,6 +6,15 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 
 - **Sesión:** después del login, cada llamada lleva el encabezado `Authorization: Bearer <token>`. El token dura `JWT_EXPIRATION_MINUTES` (60 por defecto).
 - **Permisos:** cada ruta indica el permiso que pide. Sin sesión responde **401**; con sesión pero sin permiso, **403**.
+- **Roles:**
+
+  | Rol | Permisos | Qué hace |
+  |---|---|---|
+  | `ADMINISTRADOR` | `CONSULTAR`, `DAR_SEGUIMIENTO`, `VER_REPORTES`, `GESTIONAR_USUARIOS`, `GESTIONAR_PERIODOS` | Opera todo: revisa (aprueba u observa), reportes, usuarios, secretarías, periodos y auditoría |
+  | `SUPERADMINISTRADOR` | Los mismos del administrador **+ `SUPERVISAR`** | Lo mismo que el administrador y, además, **monitorea las capturas**: en seguimiento ve también los **borradores** de todas las dependencias (filtro `estatus=BORRADOR`) |
+  | `USUARIO` (capturista) | `CAPTURAR`, `CONSULTAR` | Captura y consulta lo de su dependencia |
+
+  El frontend debe decidir qué mostrar con los **permisos** (vienen en el login y en `/api/auth/me`) o con `/api/panel/menu`, no con el nombre del rol. `soloLectura: true` en el menú significa "solo puede ver" (tiene `SUPERVISAR` pero ningún permiso para operar); con los roles actuales nadie queda así, pero el frontend debe respetarlo escondiendo los botones de crear, editar, aprobar, etc.
 - **Fechas:** formato `AAAA-MM-DD` (`2026-11-03`).
 - **Errores:** todos tienen la misma forma. El frontend muestra `mensaje` y, si existe, `detalles` campo por campo.
 
@@ -42,7 +51,7 @@ El enlace de recuperación lleva a `FRONTEND_URL/restablecer-password?token=...`
 
 | Método | Ruta | Permiso | Para qué |
 |---|---|---|---|
-| GET | `/api/panel/menu` | sesión | opciones de menú que ve el usuario según sus permisos |
+| GET | `/api/panel/menu` | sesión | `{ usuario, modulos, soloLectura }`. Módulos posibles: `captura`, `consulta`, `seguimiento`, `reportes`, `usuarios`, `periodos` |
 | GET | `/api/panel/captura` · `/consulta` · `/seguimiento` · `/reportes` · `/usuarios` | CAPTURAR · CONSULTAR · DAR_SEGUIMIENTO · VER_REPORTES · GESTIONAR_USUARIOS | comprobar si el usuario puede entrar a esa sección |
 
 ---
@@ -102,11 +111,11 @@ Cuerpo de crear y editar:
 
 `mesReportado` debe caer dentro del trimestre del periodo. `municipioIds` solo aplica cuando `cobertura` es `MUNICIPAL`.
 
-### Revisión (Ejecutiva) · permiso `DAR_SEGUIMIENTO`
+### Revisión (Ejecutiva) · consultar: `DAR_SEGUIMIENTO` o `SUPERVISAR` · aprobar u observar: solo `DAR_SEGUIMIENTO`
 
 | Método | Ruta | Notas |
 |---|---|---|
-| GET | `/api/seguimiento/registros` | bandeja paginada, sin borradores. Filtros: `periodoId`, `secretariaId`, `estatus`, `q` |
+| GET | `/api/seguimiento/registros` | bandeja paginada, sin borradores (el superadministrador **sí** ve borradores, también con `estatus=BORRADOR`). Filtros: `periodoId`, `secretariaId`, `estatus`, `q` |
 | GET | `/api/seguimiento/registros/{id}` | detalle con historial |
 | GET | `/api/seguimiento/resumen` | conteo por estatus. Filtro: `periodoId` |
 | POST | `/api/seguimiento/registros/{id}/aprobar` | cuerpo opcional `{ comentario }` |
@@ -149,7 +158,7 @@ Mismas reglas y mismos estatus que PROESPINNA. Cambia el formulario: estrategia,
 - `poblacionPotencial: null` significa "No disponible".
 - La línea de acción debe pertenecer a la estrategia elegida.
 
-### Revisión · permiso `DAR_SEGUIMIENTO`
+### Revisión · consultar: `DAR_SEGUIMIENTO` o `SUPERVISAR` (este último ve también borradores) · aprobar u observar: solo `DAR_SEGUIMIENTO`
 
 | Método | Ruta |
 |---|---|
@@ -192,17 +201,17 @@ Con `VER_REPORTES` se ve todo y se puede filtrar por dependencia. Con solo `CAPT
 
 | Método | Ruta | Permiso | Cuerpo y filtros |
 |---|---|---|---|
-| GET | `/api/usuarios` | GESTIONAR_USUARIOS | paginado. Filtros: `q`, `rol`, `activo` |
-| GET | `/api/usuarios/{id}` | GESTIONAR_USUARIOS | — |
+| GET | `/api/usuarios` | GESTIONAR_USUARIOS o SUPERVISAR | paginado. Filtros: `q`, `rol`, `activo` |
+| GET | `/api/usuarios/{id}` | GESTIONAR_USUARIOS o SUPERVISAR | — |
 | POST | `/api/usuarios` | GESTIONAR_USUARIOS | `{ username, correo, password, rol, secretariaId }` |
 | PUT | `/api/usuarios/{id}` | GESTIONAR_USUARIOS | `{ correo, rol, secretariaId }` |
 | PATCH | `/api/usuarios/{id}/estado` | GESTIONAR_USUARIOS | `{ activo }` |
-| GET | `/api/roles` | GESTIONAR_USUARIOS | lista de roles para el combo |
-| GET · POST | `/api/secretarias` | GESTIONAR_USUARIOS | paginado (`q`, `activo`) · `{ nombre, siglas, participaProespinna, participaEspecial }` |
+| GET | `/api/roles` | GESTIONAR_USUARIOS o SUPERVISAR | lista de roles para el combo |
+| GET · POST | `/api/secretarias` | GET: GESTIONAR_USUARIOS o SUPERVISAR · POST: GESTIONAR_USUARIOS | paginado (`q`, `activo`) · `{ nombre, siglas, participaProespinna, participaEspecial }` |
 | PUT · PATCH | `/api/secretarias/{id}` · `/{id}/estado` | GESTIONAR_USUARIOS | `{ nombre, siglas, participaProespinna?, participaEspecial? }` (al editar, `null` = no cambia) · `{ activo }` |
-| GET | `/api/auditoria` | GESTIONAR_USUARIOS | paginado. Filtros: `usuario`, `accion`, `desde`, `hasta` |
-| GET · POST | `/api/periodos` | rol SUPERADMINISTRADOR | `{ anio, trimestre, abierto }` |
-| PATCH | `/api/periodos/{id}/estado` | rol SUPERADMINISTRADOR | `{ activo }` (abre o cierra el trimestre) |
+| GET | `/api/auditoria` | GESTIONAR_USUARIOS o SUPERVISAR | paginado. Filtros: `usuario`, `accion`, `desde`, `hasta` |
+| GET · POST | `/api/periodos` | GET: GESTIONAR_PERIODOS o SUPERVISAR · POST: GESTIONAR_PERIODOS | `{ anio, trimestre, abierto }` |
+| PATCH | `/api/periodos/{id}/estado` | GESTIONAR_PERIODOS | `{ activo }` (abre o cierra el trimestre) |
 
 Cada capturista pertenece a **una** dependencia, y una dependencia no puede tener dos capturistas.
 

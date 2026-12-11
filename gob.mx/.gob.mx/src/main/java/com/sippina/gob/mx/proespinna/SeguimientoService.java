@@ -40,20 +40,23 @@ public class SeguimientoService {
         this.auditoriaService = auditoriaService;
     }
 
-    /** Bandeja paginada: todo lo enviado por las secretarías (nunca borradores), con filtros opcionales. */
+    /**
+     * Bandeja paginada con filtros opcionales. El administrador ve todo lo enviado (nunca borradores);
+     * el superadministrador, que supervisa, ve también los borradores (verBorradores = true).
+     */
     @Transactional(readOnly = true)
     public PaginaResponse<RegistroProespinnaResponse> bandeja(Long periodoId, Long secretariaId, String estatus,
-                                                              String texto, Pageable pageable) {
+                                                              String texto, boolean verBorradores, Pageable pageable) {
         var filtro = RegistroProespinnaFiltros.de(secretariaId, periodoId,
-                RegistroProespinnaFiltros.estatus(estatus), true, texto);
+                RegistroProespinnaFiltros.estatus(estatus), !verBorradores, texto);
         return PaginaResponse.de(
                 registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroProespinnaFiltros.ORDEN_PERMITIDO)),
                 registroService::aRespuesta);
     }
 
     @Transactional(readOnly = true)
-    public DetalleSeguimientoResponse detalle(Long id) {
-        RegistroProespinna r = buscarEnviado(id);
+    public DetalleSeguimientoResponse detalle(Long id, boolean verBorradores) {
+        RegistroProespinna r = verBorradores ? buscar(id) : buscarEnviado(id);
         return new DetalleSeguimientoResponse(registroService.aRespuesta(r), historialService.de(r.getId()));
     }
 
@@ -99,7 +102,12 @@ public class SeguimientoService {
         return new DetalleSeguimientoResponse(registroService.aRespuesta(r), historialService.de(r.getId()));
     }
 
-    /** Los borradores no existen para el revisor: son privados de la secretaría. */
+    private RegistroProespinna buscar(Long id) {
+        return registroRepository.findById(id)
+                .orElseThrow(() -> NegocioException.noEncontrado("El registro no existe"));
+    }
+
+    /** Para el revisor los borradores no existen: son privados de la secretaría. */
     private RegistroProespinna buscarEnviado(Long id) {
         return registroRepository.findById(id)
                 .filter(r -> r.getEstatus() != EstatusRegistro.BORRADOR)

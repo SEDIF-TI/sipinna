@@ -41,17 +41,21 @@ public class SeguimientoEspecialService {
 
     @Transactional(readOnly = true)
     public PaginaResponse<RegistroEspecialResponse> bandeja(Long periodoId, Long secretariaId, String estatus,
-                                                            Long estrategiaId, String texto, Pageable pageable) {
+                                                            Long estrategiaId, String texto, boolean verBorradores,
+                                                            Pageable pageable) {
+        // verBorradores = true solo para el superadministrador (supervisa en solo lectura)
         var filtro = RegistroEspecialFiltros.de(secretariaId, periodoId, RegistroProespinnaFiltros.estatus(estatus),
-                estrategiaId, true, texto);
+                estrategiaId, !verBorradores, texto);
         return PaginaResponse.de(
                 registroRepository.findAll(filtro, Paginacion.validar(pageable, RegistroEspecialFiltros.ORDEN_PERMITIDO)),
                 registroService::aRespuesta);
     }
 
     @Transactional(readOnly = true)
-    public DetalleEspecialResponse detalle(Long id) {
-        RegistroEspecial r = buscarEnviado(id);
+    public DetalleEspecialResponse detalle(Long id, boolean verBorradores) {
+        RegistroEspecial r = verBorradores
+                ? registroRepository.findById(id).orElseThrow(() -> NegocioException.noEncontrado("El registro no existe"))
+                : buscarEnviado(id);
         return new DetalleEspecialResponse(registroService.aRespuesta(r), historialService.de(r.getId()));
     }
 
