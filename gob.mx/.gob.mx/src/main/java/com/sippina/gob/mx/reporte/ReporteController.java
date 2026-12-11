@@ -63,6 +63,19 @@ public class ReporteController {
         return descarga(archivo, nombre("PROESPINNA", alcance, anio, trimestre));
     }
 
+    /**
+     * Informe de Acciones de PROESPINNA: servicios prestados por dependencia, con su tabla de actividades.
+     * Ej: /api/reportes/proespinna/servicios?anio=2026&trimestre=1   (sin trimestre = Informe Anual)
+     */
+    @GetMapping("/proespinna/servicios")
+    public ServiciosPrestadosResponse serviciosProespinna(@RequestParam(defaultValue = "aprobados") String alcance,
+                                                          @RequestParam(required = false) Integer anio,
+                                                          @RequestParam(required = false) Integer trimestre,
+                                                          @RequestParam(required = false) Long secretariaId,
+                                                          Authentication auth) {
+        return reporteService.servicios(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId);
+    }
+
     // ---------- Programa Especial NNA ----------
 
     /** Ej: /api/reportes/especial?alcance=aprobados&anio=2026&trimestre=4&secretariaId=3&estrategiaId=1 */
@@ -87,6 +100,20 @@ public class ReporteController {
         byte[] archivo = excelEspecialService.generar(auth.getName(), global(auth), alcance, anio, trimestre,
                 secretariaId, estrategiaId);
         return descarga(archivo, nombre("Programa_Especial_NNA", alcance, anio, trimestre));
+    }
+
+    /**
+     * Informe de acciones: servicios prestados por dependencia (todas las participantes, aunque vayan en 0),
+     * por mes y por grupo de edad, con sus actividades. Sin trimestre = informe anual.
+     * Ej: /api/reportes/especial/servicios?anio=2026&trimestre=2
+     */
+    @GetMapping("/especial/servicios")
+    public ServiciosPrestadosResponse serviciosEspecial(@RequestParam(defaultValue = "aprobados") String alcance,
+                                                        @RequestParam(required = false) Integer anio,
+                                                        @RequestParam(required = false) Integer trimestre,
+                                                        @RequestParam(required = false) Long secretariaId,
+                                                        Authentication auth) {
+        return reporteEspecialService.servicios(auth.getName(), global(auth), alcance, anio, trimestre, secretariaId);
     }
 
     // ---------- utilidades ----------

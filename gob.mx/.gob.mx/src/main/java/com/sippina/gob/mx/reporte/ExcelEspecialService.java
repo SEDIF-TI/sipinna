@@ -2,6 +2,7 @@ package com.sippina.gob.mx.reporte;
 
 import com.sippina.gob.mx.catalogo.Municipio;
 import com.sippina.gob.mx.comun.Cobertura;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.especial.BeneficiarioEdad;
 import com.sippina.gob.mx.especial.RegistroEspecial;
 import com.sippina.gob.mx.especial.Sexo;
@@ -34,7 +35,7 @@ import static com.sippina.gob.mx.reporte.ExcelComun.*;
  *   O-Z Niñas 0-11 | AA-AF Adolescentes mujeres 12-17 | AG-AR Niños 0-11 | AS-AX Adolescentes hombres 12-17
  *   AY Total de NNA (=SUM(O:AX)) | AZ Comentarios
  *
- * Hojas: Seguimiento, Totales por instancia y Filtros.
+ * Hojas: Seguimiento, Servicios por dependencia (tabla final del Informe de Acciones) y Filtros.
  */
 @Service
 public class ExcelEspecialService {
@@ -65,7 +66,12 @@ public class ExcelEspecialService {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
             Estilos e = new Estilos(wb);
             hojaSeguimiento(wb, e, registros);
-            hojaTotales(wb, e, registros);
+            ServiciosPrestadosResponse informe = ServiciosPrestadosResponse.armar(Programa.ESPECIAL, null, anio, trimestre,
+                    reporteService.participantes(username, global, secretariaId),
+                    registros.stream().map(ServiciosPrestadosResponse::de).toList());
+            Map<Long, Long> atendida = new HashMap<>();
+            registros.forEach(r -> atendida.merge(r.getSecretaria().getId(), (long) r.getPoblacionAtendida(), Long::sum));
+            hojaServicios(wb, e, informe, "Población atendida", atendida);
             hojaFiltros(wb, e, username, alcance, anio, trimestre, secretariaId, estrategiaId, registros.size());
             wb.getCreationHelper().createFormulaEvaluator().evaluateAll();
             wb.write(salida);
@@ -215,52 +221,6 @@ public class ExcelEspecialService {
         return ExcelComun.altoFila(textos, new int[]{29, 33, 55, 35, 55, 28, 28, 28});
     }
 
-    // ---------- Hoja 2: totales por instancia responsable ----------
-
-    private void hojaTotales(XSSFWorkbook wb, Estilos e, List<RegistroEspecial> registros) {
-        Sheet hoja = wb.createSheet("Totales por instancia");
-        Row enc = hoja.createRow(0);
-        String[] titulos = {"No.", "Instancia responsable", "Registros", "Población atendida",
-                "Niñas", "Adolescentes mujeres", "Niños", "Adolescentes hombres", "Total de NNA"};
-        for (int i = 0; i < titulos.length; i++) {
-            celda(enc, i, titulos[i], e.encabezado);
-        }
-        enc.setHeightInPoints(32);
-
-        Map<String, List<RegistroEspecial>> porSecretaria = registros.stream().collect(
-                Collectors.groupingBy(x -> x.getSecretaria().getNombre(), TreeMap::new, Collectors.toList()));
-        int r = 1;
-        for (Map.Entry<String, List<RegistroEspecial>> g : porSecretaria.entrySet()) {
-            long[] grupos = new long[4]; // niñas, adol. mujeres, niños, adol. hombres
-            for (RegistroEspecial reg : g.getValue()) {
-                for (BeneficiarioEdad b : reg.getBeneficiarios()) {
-                    int i = (b.getSexo() == Sexo.MUJER ? 0 : 2) + (b.getEdad() <= 11 ? 0 : 1);
-                    grupos[i] += b.getCantidad();
-                }
-            }
-            Row fila = hoja.createRow(r);
-            numeroCelda(fila, 0, r, e.numero);
-            celda(fila, 1, g.getKey(), e.texto);
-            numeroCelda(fila, 2, g.getValue().size(), e.numero);
-            numeroCelda(fila, 3, g.getValue().stream().mapToLong(RegistroEspecial::getPoblacionAtendida).sum(), e.numero);
-            for (int i = 0; i < 4; i++) {
-                numeroCelda(fila, 4 + i, grupos[i], e.numero);
-            }
-            formula(fila, 8, "SUM(E" + (r + 1) + ":H" + (r + 1) + ")", e.total);
-            r++;
-        }
-        Row total = hoja.createRow(r);
-        celda(total, 0, "", e.total);
-        celda(total, 1, "TOTAL", e.total);
-        for (int col = 2; col <= 8; col++) {
-            String l = letra(col);
-            formula(total, col, r > 1 ? "SUM(" + l + "2:" + l + r + ")" : "0", e.total);
-        }
-        anchos(hoja, 6, 55, 12, 14, 10, 14, 10, 14, 12);
-        hoja.createFreezePane(0, 1);
-        paraImprimir(hoja, "1:1");
-    }
-
     // ---------- Hoja 3: de qué es este archivo ----------
 
     private void hojaFiltros(XSSFWorkbook wb, Estilos e, String username, String alcance, Integer anio,
@@ -309,6 +269,6 @@ public class ExcelEspecialService {
     }
 
     private static String vacioComoNa(String texto) {
-        return texto == null || texto.isBlank() ? "N/A" : texto;
+        return texto == null || texto.isBlank() ? "No aplica" : texto; // como pide la guía del formato
     }
 }

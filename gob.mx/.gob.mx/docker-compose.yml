@@ -1,0 +1,35 @@
+# Levanta la base de datos y el backend juntos:  docker compose up -d --build
+# Las contraseñas salen del archivo .env (el mismo que usas en desarrollo); nunca se escriben aquí.
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sipinna
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - datos_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d sipinna"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Sin "ports": la base de datos NO queda expuesta fuera de Docker; solo el backend la ve
+
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Dentro de Docker la base se llama "db", no 127.0.0.1
+      DB_URL: jdbc:postgresql://db:5432/sipinna
+      SHOW_SQL: "false"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  datos_postgres:

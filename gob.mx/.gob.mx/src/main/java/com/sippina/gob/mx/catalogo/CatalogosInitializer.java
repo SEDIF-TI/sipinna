@@ -142,6 +142,9 @@ public class CatalogosInitializer implements CommandLineRunner {
             s.setNombre(fila[0]);
             s.setSiglas(siglasOcupadas ? null : siglas);
             s.setActivo(true);
+            // 3a columna del CSV: en qué programas aparece en los formatos oficiales
+            s.setParticipaProespinna(fila[2].contains("PROESPINNA"));
+            s.setParticipaEspecial(fila[2].contains("ESPECIAL"));
             nuevas.add(s);
         }
         secretariaRepository.saveAll(nuevas);

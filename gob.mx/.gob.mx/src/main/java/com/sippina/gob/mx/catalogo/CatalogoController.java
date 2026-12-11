@@ -1,6 +1,7 @@
 package com.sippina.gob.mx.catalogo;
 
 import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.periodo.PeriodoResponse;
 import com.sippina.gob.mx.periodo.PeriodoService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,8 +35,8 @@ public class CatalogoController {
     }
 
     @GetMapping("/secretarias")
-    public List<ItemCatalogo> secretarias() {
-        return catalogoService.secretarias();
+    public List<ItemCatalogo> secretarias(@RequestParam(required = false) String programa) {
+        return catalogoService.secretarias(Programa.de(programa));
     }
 
     @GetMapping("/periodos-abiertos")

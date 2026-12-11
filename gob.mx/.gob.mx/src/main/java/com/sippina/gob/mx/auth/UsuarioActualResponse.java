@@ -1,5 +1,6 @@
 package com.sippina.gob.mx.auth;
 
+import java.util.List;
 import java.util.Set;
 
 public record UsuarioActualResponse(
@@ -8,5 +9,7 @@ public record UsuarioActualResponse(
         String correo,
         String rol,
         String secretaria,
-        Set<String> permisos) {
+        Set<String> permisos,
+        /** Programas en los que puede capturar su dependencia: el frontend muestra solo esos menús. */
+        List<String> programas) {
 }

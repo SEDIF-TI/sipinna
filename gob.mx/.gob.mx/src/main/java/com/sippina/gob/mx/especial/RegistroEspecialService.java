@@ -8,6 +8,7 @@ import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
 import com.sippina.gob.mx.comun.NegocioException;
+import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.comun.PaginaResponse;
 import com.sippina.gob.mx.comun.Paginacion;
 import com.sippina.gob.mx.periodo.PeriodoCaptura;
@@ -223,6 +224,10 @@ public class RegistroEspecialService {
         if (encontradas.stream().anyMatch(s -> s.getId().equals(r.getSecretaria().getId()))) {
             throw NegocioException.invalido("La instancia asociada debe ser distinta a la responsable");
         }
+        encontradas.stream().filter(s -> !s.participaEn(Programa.ESPECIAL)).findFirst().ifPresent(s -> {
+            throw NegocioException.invalido(s.getNombre() + " no participa en " + Programa.ESPECIAL.nombre()
+                    + ": si colaboró, agrégala en \"Otros\"");
+        });
         r.getAsociadas().clear();
         r.getAsociadas().addAll(encontradas);
         r.setOtrasAsociadas(vacioANull(otras));
@@ -244,9 +249,16 @@ public class RegistroEspecialService {
                 .orElseThrow(() -> NegocioException.noEncontrado("Usuario no encontrado"));
     }
 
+    /**
+     * Punto único por el que pasa TODA operación del capturista: exige que su dependencia
+     * participe en este programa (lista oficial del formato 2026).
+     */
     private Secretaria secretariaDe(Usuario u) {
         if (u.getSecretaria() == null) {
             throw NegocioException.invalido("Tu cuenta no tiene una secretaría asignada para capturar");
+        }
+        if (!u.getSecretaria().participaEn(Programa.ESPECIAL)) {
+            throw NegocioException.prohibido(u.getSecretaria().getNombre() + " no participa en " + Programa.ESPECIAL.nombre());
         }
         return u.getSecretaria();
     }

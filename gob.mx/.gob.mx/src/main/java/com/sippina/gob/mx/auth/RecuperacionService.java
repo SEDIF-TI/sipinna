@@ -1,10 +1,10 @@
 package com.sippina.gob.mx.auth;
 
 import com.sippina.gob.mx.auditoria.AuditoriaService;
+import com.sippina.gob.mx.correo.CorreoService;
 import com.sippina.gob.mx.usuario.Usuario;
 import com.sippina.gob.mx.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,7 +18,6 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RecuperacionService {
@@ -29,6 +28,7 @@ public class RecuperacionService {
     private final TokenRecuperacionRepository tokenRecuperacionRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditoriaService auditoriaService;
+    private final CorreoService correoService;
 
     @Value("${app.frontend-url}")
     private String frontendUrl;
@@ -51,8 +51,8 @@ public class RecuperacionService {
                             usuario, hash(token), LocalDateTime.now().plusMinutes(minutosValidez)));
 
                     String enlace = frontendUrl + "/restablecer-password?token=" + token;
-                    // TODO: enviar por correo. Por ahora, solo en el log (SOLO DESARROLLO)
-                    log.info("[SOLO DESARROLLO] Enlace de recuperación para {}: {}", usuario.getCorreo(), enlace);
+                    // Con SMTP en el .env se manda por correo; sin él, CorreoService lo escribe en el log
+                    correoService.recuperacionPassword(usuario.getCorreo(), usuario.getUsername(), enlace, minutosValidez);
 
                     auditoriaService.registrar(usuario.getUsername(), "SOLICITUD_RECUPERACION", null);
                 });

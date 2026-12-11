@@ -71,6 +71,8 @@ public class SecretariaService {
         s.setNombre(datos.nombre().trim());
         s.setSiglas(datos.siglas().trim().toUpperCase());
         s.setActivo(true);
+        s.setParticipaProespinna(Boolean.TRUE.equals(datos.participaProespinna()));
+        s.setParticipaEspecial(Boolean.TRUE.equals(datos.participaEspecial()));
         s = secretariaRepository.save(s);
         auditoriaService.registrar(actor, "SECRETARIA_CREADA", s.getNombre());
         return aRespuesta(s, null);
@@ -82,6 +84,8 @@ public class SecretariaService {
         validarQueNoSeRepita(datos, id);
         s.setNombre(datos.nombre().trim());
         s.setSiglas(datos.siglas().trim().toUpperCase());
+        if (datos.participaProespinna() != null) s.setParticipaProespinna(datos.participaProespinna());
+        if (datos.participaEspecial() != null) s.setParticipaEspecial(datos.participaEspecial());
         auditoriaService.registrar(actor, "SECRETARIA_EDITADA", s.getNombre());
         return aRespuesta(s, usuarioDe(id));
     }
@@ -119,6 +123,7 @@ public class SecretariaService {
     }
 
     private SecretariaResponse aRespuesta(Secretaria s, String usuario) {
-        return new SecretariaResponse(s.getId(), s.getNombre(), s.getSiglas(), s.isActivo(), usuario);
+        return new SecretariaResponse(s.getId(), s.getNombre(), s.getSiglas(), s.isActivo(),
+                s.isParticipaProespinna(), s.isParticipaEspecial(), usuario);
     }
 }
