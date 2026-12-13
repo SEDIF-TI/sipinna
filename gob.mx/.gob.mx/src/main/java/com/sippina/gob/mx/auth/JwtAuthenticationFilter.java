@@ -28,6 +28,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String PREFIJO = "Bearer ";
 
+    /** Lo único que puede usar un usuario que todavía debe cambiar su contraseña. */
+    private static final java.util.Set<String> RUTAS_PRIMER_INGRESO = java.util.Set.of(
+            "/api/auth/me", "/api/auth/cambiar-password", "/api/auth/logout", "/api/auth/renovar");
+
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
     private final TokenRevocadoRepository tokenRevocadoRepository;
@@ -75,6 +79,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities());
                     autenticacion.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(autenticacion);
+
+                    // 5b. Primer ingreso: mientras no cambie la contraseña asignada, solo puede
+                    //     ver su perfil, cambiarla, renovar o cerrar sesión. Todo lo demás: 403.
+                    if (!RUTAS_PRIMER_INGRESO.contains(request.getRequestURI())
+                            && Boolean.TRUE.equals(usuarioRepository.debeCambiarPassword(usuario.getUsername()))) {
+                        responderCambioRequerido(request, response);
+                        return;
+                    }
                 }
             }
         } catch (JwtException | UsernameNotFoundException e) {
@@ -84,6 +96,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // 6. Continúa hacia el controller (o hacia el 401, si no quedó autenticado)
         filterChain.doFilter(request, response);
+    }
+
+    /** 403 con un código fijo para que el frontend sepa que debe mandarlo a "Cambiar contraseña". */
+    private static void responderCambioRequerido(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("""
+                {"status":403,"error":"Forbidden","codigo":"CAMBIO_PASSWORD_REQUERIDO","mensaje":"Debes cambiar tu contraseña antes de continuar","ruta":"%s","detalles":null}"""
+                .formatted(request.getRequestURI().replace("\"", "")));
     }
 
     private boolean emitidoAntesDelCambio(Claims claims, String username) {

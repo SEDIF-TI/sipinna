@@ -9,5 +9,7 @@ public record LoginResponse(
         Long id,
         String username,
         String rol,
-        Set<String> permisos) {
+        Set<String> permisos,
+        /** true = el frontend debe llevarlo directo a "Cambiar contraseña" (primer ingreso). */
+        boolean debeCambiarPassword) {
 }

@@ -105,6 +105,8 @@ public class UsuarioService {
         u.setUsername(username);
         u.setCorreo(correo);
         u.setPassword(passwordEncoder.encode(datos.password()));
+        // La contraseña la eligió el administrador: el usuario debe cambiarla al entrar por primera vez
+        u.setDebeCambiarPassword(true);
         u.setRol(rol);
         u.setSecretaria(secretaria);
         u.setActivo(true);

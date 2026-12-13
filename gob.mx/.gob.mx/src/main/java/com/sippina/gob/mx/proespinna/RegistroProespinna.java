@@ -36,8 +36,10 @@ public class RegistroProespinna {
     @JoinColumn(name = "periodo_id", nullable = false)
     private PeriodoCaptura periodo;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "estrategia_id", nullable = false)
+    // Las columnas sin "nullable = false" pueden ir vacías mientras el registro es BORRADOR;
+    // al enviarlo, RegistroProespinnaService exige que estén completas.
+    @ManyToOne
+    @JoinColumn(name = "estrategia_id")
     private Estrategia estrategia;
 
     /** Texto legible de las dependencias asociadas (se arma solo; lo usan pantallas y reportes). */
@@ -61,7 +63,7 @@ public class RegistroProespinna {
     private AccionPuntual accionPuntualCatalogo;
 
     /** Copia "clave + texto" de la acción al momento de guardar. */
-    @Column(name = "accion_puntual", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "accion_puntual", columnDefinition = "TEXT")
     private String accionPuntual;
 
     /** Jornadas, talleres, campañas, cursos, pláticas o foros realizados en el mes reportado. */
@@ -75,11 +77,11 @@ public class RegistroProespinna {
     @Column(name = "nombre_actividad", nullable = false, length = 255)
     private String nombreActividad;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String descripcion;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 15)
+    @Column(length = 15)
     private Cobertura cobertura;
 
     @ManyToMany
@@ -88,10 +90,10 @@ public class RegistroProespinna {
             inverseJoinColumns = @JoinColumn(name = "municipio_id"))
     private Set<Municipio> municipios = new HashSet<>();
 
-    @Column(name = "fecha_inicio", nullable = false)
+    @Column(name = "fecha_inicio")
     private LocalDate fechaInicio;
 
-    @Column(name = "fecha_conclusion", nullable = false)
+    @Column(name = "fecha_conclusion")
     private LocalDate fechaConclusion;
 
     @Embedded

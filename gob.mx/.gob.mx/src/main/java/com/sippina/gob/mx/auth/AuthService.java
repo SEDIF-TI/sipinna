@@ -68,7 +68,8 @@ public class AuthService {
                 usuario.getSecretaria() != null ? usuario.getSecretaria().getNombre() : null,
                 nombresDePermisos(usuario),
                 usuario.getSecretaria() == null ? List.of() : java.util.Arrays.stream(Programa.values())
-                        .filter(usuario.getSecretaria()::participaEn).map(Programa::name).toList());
+                        .filter(usuario.getSecretaria()::participaEn).map(Programa::name).toList(),
+                usuario.isDebeCambiarPassword());
     }
 
     // Cierre de sesión: el token queda en la lista negra hasta que caduque
@@ -81,6 +82,25 @@ public class AuthService {
             tokenRevocadoRepository.save(new TokenRevocado(claims.getId(), expira));
             auditoriaService.registrar(claims.getSubject(), "LOGOUT", null);
         }
+    }
+
+    /**
+     * Renueva la sesión antes de que venza: entrega un token nuevo (con su tiempo completo)
+     * y manda el actual a la lista negra, para que nunca haya dos tokens vivos de la misma sesión.
+     * Un token vencido no llega aquí: el filtro JWT ya lo rechazó con 401 (hay que volver a iniciar sesión).
+     */
+    @Transactional
+    public LoginResponse renovar(String token) {
+        Claims claims = jwtService.validarYLeer(token);
+        Usuario usuario = usuarioRepository.findByCorreoOrUsername(claims.getSubject(), claims.getSubject())
+                .filter(Usuario::isActivo)
+                .orElseThrow(() -> NegocioException.noEncontrado("Usuario no encontrado"));
+        if (!tokenRevocadoRepository.existsByJti(claims.getId())) {
+            LocalDateTime expira = LocalDateTime.ofInstant(claims.getExpiration().toInstant(), ZoneId.systemDefault());
+            tokenRevocadoRepository.save(new TokenRevocado(claims.getId(), expira));
+        }
+        auditoriaService.registrar(usuario.getUsername(), "SESION_RENOVADA", null);
+        return respuestaConToken(usuario);
     }
 
     /**
@@ -115,7 +135,8 @@ public class AuthService {
                 usuario.getId(),
                 usuario.getUsername(),
                 usuario.getRol().getNombre(),
-                nombresDePermisos(usuario));
+                nombresDePermisos(usuario),
+                usuario.isDebeCambiarPassword());
     }
 
     private Set<String> nombresDePermisos(Usuario usuario) {

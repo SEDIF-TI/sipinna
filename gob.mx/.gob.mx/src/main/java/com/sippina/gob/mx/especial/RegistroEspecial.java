@@ -37,19 +37,21 @@ public class RegistroEspecial {
     @JoinColumn(name = "periodo_id", nullable = false)
     private PeriodoCaptura periodo;
 
-    @Column(name = "mes_reportado", nullable = false)
-    private int mesReportado;
+    // Las columnas sin "nullable = false" pueden ir vacías mientras el registro es BORRADOR;
+    // al enviarlo, RegistroEspecialService exige que estén completas.
+    @Column(name = "mes_reportado")
+    private Integer mesReportado;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "estrategia_id", nullable = false)
+    @ManyToOne
+    @JoinColumn(name = "estrategia_id")
     private EstrategiaEspecial estrategia;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "linea_accion_id", nullable = false)
+    @ManyToOne
+    @JoinColumn(name = "linea_accion_id")
     private LineaAccionEspecial lineaAccionCatalogo;
 
     /** Copia "clave + texto" de la línea de acción al guardar (el reporte muestra lo que se capturó). */
-    @Column(name = "linea_accion", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "linea_accion", columnDefinition = "TEXT")
     private String lineaAccion;
 
     @ManyToMany
@@ -67,11 +69,11 @@ public class RegistroEspecial {
     @Column(name = "nombre_actividad", nullable = false, length = 255)
     private String nombreActividad;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String descripcion;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 15)
+    @Column(length = 15)
     private Cobertura cobertura;
 
     @ManyToMany
@@ -81,7 +83,7 @@ public class RegistroEspecial {
     private Set<Municipio> municipios = new HashSet<>();
 
     /** Descripción de la población a la que va dirigido (texto). */
-    @Column(name = "poblacion_objetivo", nullable = false, length = 500)
+    @Column(name = "poblacion_objetivo", length = 500)
     private String poblacionObjetivo;
 
     /** Población que podría o debería atenderse. Nulo = "No disponible". */
@@ -89,13 +91,13 @@ public class RegistroEspecial {
     private Long poblacionPotencial;
 
     /** Población que efectivamente se atendió. */
-    @Column(name = "poblacion_atendida", nullable = false)
-    private long poblacionAtendida;
+    @Column(name = "poblacion_atendida")
+    private Long poblacionAtendida;
 
-    @Column(name = "fecha_inicio", nullable = false)
+    @Column(name = "fecha_inicio")
     private LocalDate fechaInicio;
 
-    @Column(name = "fecha_conclusion", nullable = false)
+    @Column(name = "fecha_conclusion")
     private LocalDate fechaConclusion;
 
     /** Una fila por sexo y edad con al menos 1 beneficiario. Se borra junto con el registro. */

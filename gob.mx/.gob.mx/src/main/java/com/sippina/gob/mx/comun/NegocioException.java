@@ -9,14 +9,30 @@ import org.springframework.http.HttpStatus;
 public class NegocioException extends RuntimeException {
 
     private final HttpStatus status;
+    /** Errores por campo (ej. lo que le falta a un registro para enviarse). Puede ser null. */
+    private final java.util.Map<String, String> detalles;
 
     public NegocioException(HttpStatus status, String mensaje) {
+        this(status, mensaje, null);
+    }
+
+    public NegocioException(HttpStatus status, String mensaje, java.util.Map<String, String> detalles) {
         super(mensaje);
         this.status = status;
+        this.detalles = detalles == null ? null : new java.util.LinkedHashMap<>(detalles);
     }
 
     public HttpStatus getStatus() {
         return status;
+    }
+
+    public java.util.Map<String, String> getDetalles() {
+        return detalles;
+    }
+
+    /** 400 con la lista de campos que faltan, en "detalles". */
+    public static NegocioException incompleto(String mensaje, java.util.Map<String, String> detalles) {
+        return new NegocioException(HttpStatus.BAD_REQUEST, mensaje, detalles);
     }
 
     public static NegocioException noEncontrado(String mensaje) {

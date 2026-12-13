@@ -53,6 +53,13 @@ public class Usuario {
     private LocalDateTime passwordCambiadaEn;
 
     /**
+     * true = la contraseña la puso el administrador y el usuario debe cambiarla en su primer ingreso.
+     * Mientras siga en true, el backend solo le deja ver su perfil, cambiar la contraseña o cerrar sesión.
+     */
+    @Column(name = "debe_cambiar_password", nullable = false)
+    private boolean debeCambiarPassword;
+
+    /**
      * Única forma correcta de cambiar la contraseña: guarda el hash nuevo y marca el momento.
      * Se trunca a segundos porque el "iat" del JWT también va en segundos; así el token nuevo
      * que se emite en el mismo segundo sigue siendo válido.
@@ -60,6 +67,7 @@ public class Usuario {
     public void cambiarPassword(String hashNuevo) {
         this.password = hashNuevo;
         this.passwordCambiadaEn = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        this.debeCambiarPassword = false; // ya eligió su propia contraseña
     }
 
     @PrePersist
