@@ -31,6 +31,11 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 ```
 
 - **Estatus de un registro:** `BORRADOR` → `ENVIADO` → `APROBADO`, u `OBSERVADO` cuando el revisor lo devuelve. Un observado se corrige y se reenvía.
+- **Quién observó (en cualquier registro de las listas, PROESPINNA y Especial, tanto "Mis registros" como la bandeja de revisión):**
+  - `observacion`: el comentario, solo mientras el registro está `OBSERVADO`.
+  - `observadoPor`: usuario del administrador que hizo la **última** observación (ej. `"admin"`). Se conserva después de corregir y reenviar.
+  - `fechaObservacion`: cuándo la hizo.
+  - Si el registro nunca se observó, `observadoPor` y `fechaObservacion` vienen en `null`.
 
 ---
 

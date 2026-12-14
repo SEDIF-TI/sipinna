@@ -12,6 +12,7 @@ import com.sippina.gob.mx.comun.Cobertura;
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.UltimaObservacion;
 import com.sippina.gob.mx.comun.Faltantes;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.comun.Programa;
@@ -341,6 +342,7 @@ public class RegistroProespinnaService {
                 .sorted(Comparator.comparing(Municipio::getNombre))
                 .map(m -> new ItemCatalogo(m.getId(), m.getClave(), m.getNombre()))
                 .toList();
+        UltimaObservacion obs = historialService.ultimaObservacion(r);
         return new RegistroProespinnaResponse(
                 r.getId(),
                 r.getEstatus().name(),
@@ -372,6 +374,8 @@ public class RegistroProespinnaService {
                 r.getFechaCreacion(),
                 r.getFechaActualizacion(),
                 r.getFechaEnvio(),
-                historialService.ultimaObservacion(r));
+                r.getEstatus() == EstatusRegistro.OBSERVADO && obs != null ? obs.comentario() : null,
+                obs == null ? null : obs.usuario(),
+                obs == null ? null : obs.fecha());
     }
 }

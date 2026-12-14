@@ -36,6 +36,11 @@ public record RegistroEspecialResponse(
         LocalDateTime fechaCreacion,
         LocalDateTime fechaActualizacion,
         LocalDateTime fechaEnvio,
-        String observacion
+        /** Último comentario del revisor cuando el registro está OBSERVADO; null en otro caso. */
+        String observacion,
+        /** Usuario del administrador que hizo la última observación; se conserva tras corregirla. null si nunca se observó. */
+        String observadoPor,
+        /** Fecha de esa última observación; null si nunca se observó. */
+        LocalDateTime fechaObservacion
 ) {
 }

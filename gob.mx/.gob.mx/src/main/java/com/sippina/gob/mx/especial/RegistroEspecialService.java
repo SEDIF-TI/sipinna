@@ -7,6 +7,7 @@ import com.sippina.gob.mx.comun.Cobertura;
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.UltimaObservacion;
 import com.sippina.gob.mx.comun.Faltantes;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.comun.Programa;
@@ -318,6 +319,7 @@ public class RegistroEspecialService {
         }
         int totalMujeres = Arrays.stream(mujeres).mapToInt(Integer::intValue).sum();
         int totalHombres = Arrays.stream(hombres).mapToInt(Integer::intValue).sum();
+        UltimaObservacion obs = historialService.ultimaObservacion(r);
         return new RegistroEspecialResponse(
                 r.getId(),
                 r.getEstatus().name(),
@@ -351,6 +353,8 @@ public class RegistroEspecialService {
                 r.getFechaCreacion(),
                 r.getFechaActualizacion(),
                 r.getFechaEnvio(),
-                historialService.ultimaObservacion(r));
+                r.getEstatus() == EstatusRegistro.OBSERVADO && obs != null ? obs.comentario() : null,
+                obs == null ? null : obs.usuario(),
+                obs == null ? null : obs.fecha());
     }
 }
