@@ -35,6 +35,15 @@ public class AuthController {
     }
 
     /**
+     * Renovar la sesión antes de que venza. Responde igual que el login, con un token NUEVO;
+     * el token que se mandó deja de servir. Con un token ya vencido responde 401.
+     */
+    @PostMapping("/renovar")
+    public ResponseEntity<LoginResponse> renovar(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return ResponseEntity.ok(authService.renovar(authorization.substring("Bearer ".length())));
+    }
+
+    /**
      * Cambiar contraseña con la sesión iniciada ("desde dentro").
      * Responde igual que el login: con un token NUEVO que el frontend debe guardar,
      * porque el token anterior (y los de otros equipos) dejan de servir.

@@ -27,11 +27,17 @@ public class PanelController {
         List<String> modulos = new ArrayList<>();
         if (permisos.contains("CAPTURAR"))           modulos.add("captura");
         if (permisos.contains("CONSULTAR"))          modulos.add("consulta");
-        if (permisos.contains("DAR_SEGUIMIENTO"))    modulos.add("seguimiento");
-        if (permisos.contains("VER_REPORTES"))       modulos.add("reportes");
-        if (permisos.contains("GESTIONAR_USUARIOS")) modulos.add("usuarios");
+        boolean supervisa = permisos.contains("SUPERVISAR");
+        if (permisos.contains("DAR_SEGUIMIENTO") || supervisa)    modulos.add("seguimiento");
+        if (permisos.contains("VER_REPORTES"))                    modulos.add("reportes");
+        if (permisos.contains("GESTIONAR_USUARIOS") || supervisa) modulos.add("usuarios");
+        if (permisos.contains("GESTIONAR_PERIODOS") || supervisa) modulos.add("periodos");
 
-        return Map.of("usuario", auth.getName(), "modulos", modulos);
+        // soloLectura = true solo si puede ver pero no operar (SUPERVISAR sin permisos de revisión ni administración).
+        // Con los roles actuales nadie queda en solo lectura: el superadministrador también opera.
+        boolean opera = permisos.contains("DAR_SEGUIMIENTO") || permisos.contains("GESTIONAR_USUARIOS")
+                || permisos.contains("GESTIONAR_PERIODOS");
+        return Map.of("usuario", auth.getName(), "modulos", modulos, "soloLectura", supervisa && !opera);
     }
 
     @GetMapping("/captura")
@@ -47,7 +53,7 @@ public class PanelController {
     }
 
     @GetMapping("/seguimiento")
-    @PreAuthorize("hasAuthority('DAR_SEGUIMIENTO')")
+    @PreAuthorize("hasAnyAuthority('DAR_SEGUIMIENTO', 'SUPERVISAR')")
     public Map<String, String> seguimiento(Authentication auth) {
         return acceso("Seguimiento de formularios", auth);
     }
@@ -59,7 +65,7 @@ public class PanelController {
     }
 
     @GetMapping("/usuarios")
-    @PreAuthorize("hasAuthority('GESTIONAR_USUARIOS')")
+    @PreAuthorize("hasAnyAuthority('GESTIONAR_USUARIOS', 'SUPERVISAR')")
     public Map<String, String> usuarios(Authentication auth) {
         return acceso("Gestión de usuarios y secretarías", auth);
     }

@@ -55,6 +55,17 @@ public class PeriodoService {
         return aRespuesta(p);
     }
 
+    /**
+     * El periodo que se mandó o, si no se mandó (borrador a medias), el trimestre abierto más reciente.
+     */
+    public PeriodoCaptura buscarOAbierto(Long id) {
+        if (id != null) {
+            return buscar(id);
+        }
+        return periodoRepository.findByAbiertoTrueOrderByAnioDescTrimestreDesc().stream().findFirst()
+                .orElseThrow(() -> NegocioException.invalido("No hay un periodo de captura abierto"));
+    }
+
     public PeriodoCaptura buscar(Long id) {
         return periodoRepository.findById(id)
                 .orElseThrow(() -> NegocioException.noEncontrado("El periodo no existe"));

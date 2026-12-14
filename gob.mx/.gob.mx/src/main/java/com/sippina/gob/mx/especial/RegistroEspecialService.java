@@ -7,6 +7,8 @@ import com.sippina.gob.mx.comun.Cobertura;
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.UltimaObservacion;
+import com.sippina.gob.mx.comun.Faltantes;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.comun.PaginaResponse;
@@ -128,9 +130,7 @@ public class RegistroEspecialService {
         if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
-        if (r.getTotalNna() == 0) {
-            throw NegocioException.invalido("Registra al menos una niña, niño o adolescente beneficiado antes de enviar");
-        }
+        validarCompleto(r);
         r.setEstatus(EstatusRegistro.ENVIADO);
         r.setFechaEnvio(LocalDateTime.now());
         historialService.registrar(r, anterior, EstatusRegistro.ENVIADO,
@@ -142,38 +142,47 @@ public class RegistroEspecialService {
 
     // ---------- reglas ----------
 
+    /**
+     * Copia el formulario al registro. Sirve para borradores a medias: solo el nombre es obligatorio;
+     * lo que venga se valida (catálogo, mes dentro del trimestre, fechas en orden).
+     * PUT reemplaza el formulario completo: un campo que no se manda queda vacío.
+     */
     private void aplicar(RegistroEspecial r, RegistroEspecialRequest d) {
-        PeriodoCaptura periodo = periodoService.buscar(d.periodoId());
+        PeriodoCaptura periodo = d.periodoId() == null && r.getPeriodo() != null
+                ? r.getPeriodo() : periodoService.buscarOAbierto(d.periodoId());
         boolean correccionMismoPeriodo = r.getEstatus() == EstatusRegistro.OBSERVADO
                 && r.getPeriodo() != null && Objects.equals(r.getPeriodo().getId(), periodo.getId());
         if (!periodo.isAbierto() && !correccionMismoPeriodo) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
-        EstrategiaEspecial estrategia = estrategiaRepository.findById(d.estrategiaId())
-                .filter(EstrategiaEspecial::isActivo)
-                .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
-        LineaAccionEspecial linea = lineaRepository.findById(d.lineaAccionId())
-                .filter(LineaAccionEspecial::isActivo)
-                .orElseThrow(() -> NegocioException.invalido("La línea de acción no existe"));
-        if (!linea.getEstrategia().getId().equals(estrategia.getId())) {
+        LineaAccionEspecial linea = d.lineaAccionId() == null ? null
+                : lineaRepository.findById(d.lineaAccionId())
+                        .filter(LineaAccionEspecial::isActivo)
+                        .orElseThrow(() -> NegocioException.invalido("La línea de acción no existe"));
+        // Si eligió la línea pero no la estrategia, la estrategia es la de la línea
+        EstrategiaEspecial estrategia = d.estrategiaId() == null ? (linea == null ? null : linea.getEstrategia())
+                : estrategiaRepository.findById(d.estrategiaId())
+                        .filter(EstrategiaEspecial::isActivo)
+                        .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
+        if (linea != null && !linea.getEstrategia().getId().equals(estrategia.getId())) {
             throw NegocioException.invalido("La línea de acción " + linea.getClave()
                     + " no pertenece a la estrategia " + estrategia.getClave());
         }
-        int primerMes = (periodo.getTrimestre() - 1) * 3 + 1;
-        if (d.mesReportado() < primerMes || d.mesReportado() > primerMes + 2) {
-            throw NegocioException.invalido("El mes reportado no pertenece al " + PeriodoService.etiqueta(periodo));
+        if (d.mesReportado() != null) {
+            int primerMes = (periodo.getTrimestre() - 1) * 3 + 1;
+            if (d.mesReportado() < primerMes || d.mesReportado() > primerMes + 2) {
+                throw NegocioException.invalido("El mes reportado no pertenece al " + PeriodoService.etiqueta(periodo));
+            }
         }
-        if (d.fechaConclusion().isBefore(d.fechaInicio())) {
+        if (d.fechaInicio() != null && d.fechaConclusion() != null && d.fechaConclusion().isBefore(d.fechaInicio())) {
             throw NegocioException.invalido("La fecha de conclusión no puede ser anterior a la de inicio");
         }
 
-        Cobertura cobertura = Cobertura.valueOf(d.cobertura());
+        Cobertura cobertura = d.cobertura() == null ? null : Cobertura.valueOf(d.cobertura());
         Set<Municipio> municipios = new HashSet<>();
-        if (cobertura == Cobertura.MUNICIPAL) {
-            List<Long> ids = d.municipioIds() == null ? List.of() : d.municipioIds();
-            if (ids.isEmpty()) {
-                throw NegocioException.invalido("Si la cobertura es municipal, selecciona al menos un municipio");
-            }
+        // Los municipios solo aplican si la cobertura no es estatal; que haya al menos uno se exige al enviar
+        if (cobertura != Cobertura.ESTATAL && d.municipioIds() != null && !d.municipioIds().isEmpty()) {
+            List<Long> ids = d.municipioIds();
             municipios.addAll(municipioRepository.findAllById(ids));
             if (municipios.size() != new HashSet<>(ids).size()) {
                 throw NegocioException.invalido("Alguno de los municipios no existe");
@@ -184,28 +193,53 @@ public class RegistroEspecialService {
         r.setMesReportado(d.mesReportado());
         r.setEstrategia(estrategia);
         r.setLineaAccionCatalogo(linea);
-        r.setLineaAccion(linea.getClave() + " " + linea.getDescripcion());
+        r.setLineaAccion(linea == null ? null : linea.getClave() + " " + linea.getDescripcion());
         aplicarAsociadas(r, d.asociadaIds(), d.otrasAsociadas());
         r.setNombreActividad(d.nombreActividad().trim());
-        r.setDescripcion(d.descripcion().trim());
+        r.setDescripcion(vacioANull(d.descripcion()));
         r.setCobertura(cobertura);
         r.getMunicipios().clear();
         r.getMunicipios().addAll(municipios);
-        r.setPoblacionObjetivo(d.poblacionObjetivo().trim());
+        r.setPoblacionObjetivo(vacioANull(d.poblacionObjetivo()));
         r.setPoblacionPotencial(d.poblacionPotencial());
         r.setPoblacionAtendida(d.poblacionAtendida());
         r.setFechaInicio(d.fechaInicio());
         r.setFechaConclusion(d.fechaConclusion());
 
-        // Solo se guardan las combinaciones sexo-edad con al menos 1 beneficiario
+        // Solo se guardan las combinaciones sexo-edad con al menos 1 beneficiario; sin beneficiarios = todo 0
         r.getBeneficiarios().clear();
         int total = 0;
-        for (int edad = 0; edad < EDADES; edad++) {
-            total += agregar(r, Sexo.MUJER, edad, d.beneficiarios().mujeres().get(edad));
-            total += agregar(r, Sexo.HOMBRE, edad, d.beneficiarios().hombres().get(edad));
+        if (d.beneficiarios() != null) {
+            for (int edad = 0; edad < EDADES; edad++) {
+                total += agregar(r, Sexo.MUJER, edad, d.beneficiarios().mujeres().get(edad));
+                total += agregar(r, Sexo.HOMBRE, edad, d.beneficiarios().hombres().get(edad));
+            }
         }
         r.setTotalNna(total);
         r.setComentarios(vacioANull(d.comentarios()));
+    }
+
+    /**
+     * Antes de ENVIAR: todo lo que el formato oficial pide debe estar capturado.
+     * Si falta algo responde 400 con la lista completa en "detalles" y el registro sigue en borrador.
+     * (Paquete-privado para poder probarlo.)
+     */
+    static void validarCompleto(RegistroEspecial r) {
+        new Faltantes()
+                .si(r.getMesReportado() == null, "mesReportado", "El mes reportado es obligatorio")
+                .si(r.getEstrategia() == null, "estrategiaId", "La estrategia es obligatoria")
+                .si(r.getLineaAccionCatalogo() == null, "lineaAccionId", "La línea de acción es obligatoria")
+                .si(Faltantes.vacio(r.getDescripcion()), "descripcion", "La descripción es obligatoria")
+                .si(r.getCobertura() == null, "cobertura", "La cobertura es obligatoria")
+                .si(r.getCobertura() == Cobertura.MUNICIPAL && r.getMunicipios().isEmpty(), "municipioIds",
+                        "Si la cobertura es municipal, selecciona al menos un municipio")
+                .si(Faltantes.vacio(r.getPoblacionObjetivo()), "poblacionObjetivo", "La población objetivo es obligatoria")
+                .si(r.getPoblacionAtendida() == null, "poblacionAtendida", "La población atendida es obligatoria")
+                .si(r.getFechaInicio() == null, "fechaInicio", "La fecha de inicio es obligatoria")
+                .si(r.getFechaConclusion() == null, "fechaConclusion", "La fecha de conclusión es obligatoria")
+                .si(r.getTotalNna() == 0, "beneficiarios",
+                        "Registra al menos una niña, niño o adolescente beneficiado")
+                .lanzarSiHay();
     }
 
     private static int agregar(RegistroEspecial r, Sexo sexo, int edad, int cantidad) {
@@ -285,14 +319,16 @@ public class RegistroEspecialService {
         }
         int totalMujeres = Arrays.stream(mujeres).mapToInt(Integer::intValue).sum();
         int totalHombres = Arrays.stream(hombres).mapToInt(Integer::intValue).sum();
+        UltimaObservacion obs = historialService.ultimaObservacion(r);
         return new RegistroEspecialResponse(
                 r.getId(),
                 r.getEstatus().name(),
                 new ItemCatalogo(r.getSecretaria().getId(), r.getSecretaria().getSiglas(), r.getSecretaria().getNombre()),
                 PeriodoService.aRespuesta(r.getPeriodo()),
                 r.getMesReportado(),
-                new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getNombre()),
-                r.getLineaAccionCatalogo().getId(),
+                r.getEstrategia() == null ? null
+                        : new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getNombre()),
+                r.getLineaAccionCatalogo() == null ? null : r.getLineaAccionCatalogo().getId(),
                 r.getLineaAccion(),
                 r.getDependenciaAsociada(),
                 r.getAsociadas().stream().sorted(Comparator.comparing(Secretaria::getNombre))
@@ -300,7 +336,7 @@ public class RegistroEspecialService {
                 r.getOtrasAsociadas(),
                 r.getNombreActividad(),
                 r.getDescripcion(),
-                r.getCobertura().name(),
+                r.getCobertura() == null ? null : r.getCobertura().name(),
                 r.getMunicipios().stream().sorted(Comparator.comparing(Municipio::getNombre))
                         .map(m -> new ItemCatalogo(m.getId(), m.getClave(), m.getNombre())).toList(),
                 r.getPoblacionObjetivo(),
@@ -317,6 +353,8 @@ public class RegistroEspecialService {
                 r.getFechaCreacion(),
                 r.getFechaActualizacion(),
                 r.getFechaEnvio(),
-                historialService.ultimaObservacion(r));
+                r.getEstatus() == EstatusRegistro.OBSERVADO && obs != null ? obs.comentario() : null,
+                obs == null ? null : obs.usuario(),
+                obs == null ? null : obs.fecha());
     }
 }

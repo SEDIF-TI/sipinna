@@ -2,6 +2,7 @@ package com.sippina.gob.mx.especial;
 
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
+import com.sippina.gob.mx.comun.UltimaObservacion;
 import com.sippina.gob.mx.usuario.Usuario;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,13 +33,12 @@ public class HistorialEspecialService {
                 .toList();
     }
 
+    /** Última observación del registro (comentario, quién y cuándo); null si nunca se observó. */
     @Transactional(readOnly = true)
-    public String ultimaObservacion(RegistroEspecial r) {
-        if (r.getEstatus() != EstatusRegistro.OBSERVADO) {
-            return null;
-        }
+    public UltimaObservacion ultimaObservacion(RegistroEspecial r) {
         return historialRepository.findFirstByRegistroIdAndEstatusNuevoOrderByFechaDescIdDesc(r.getId(), EstatusRegistro.OBSERVADO)
-                .map(HistorialEspecial::getComentario).orElse(null);
+                .map(h -> new UltimaObservacion(h.getComentario(), h.getUsuario().getUsername(), h.getFecha()))
+                .orElse(null);
     }
 
     @Transactional

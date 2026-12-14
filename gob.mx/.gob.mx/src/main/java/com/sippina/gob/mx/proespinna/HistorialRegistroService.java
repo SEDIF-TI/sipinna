@@ -2,6 +2,7 @@ package com.sippina.gob.mx.proespinna;
 
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
+import com.sippina.gob.mx.comun.UltimaObservacion;
 import com.sippina.gob.mx.usuario.Usuario;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,15 +38,12 @@ public class HistorialRegistroService {
                 .toList();
     }
 
-    /** Comentario de la observación vigente, para mostrarlo en "Mis registros". */
+    /** Última observación del registro (comentario, quién y cuándo); null si nunca se observó. */
     @Transactional(readOnly = true)
-    public String ultimaObservacion(RegistroProespinna r) {
-        if (r.getEstatus() != EstatusRegistro.OBSERVADO) {
-            return null;
-        }
+    public UltimaObservacion ultimaObservacion(RegistroProespinna r) {
         return historialRepository
                 .findFirstByRegistroIdAndEstatusNuevoOrderByFechaDescIdDesc(r.getId(), EstatusRegistro.OBSERVADO)
-                .map(HistorialRegistro::getComentario)
+                .map(h -> new UltimaObservacion(h.getComentario(), h.getUsuario().getUsername(), h.getFecha()))
                 .orElse(null);
     }
 

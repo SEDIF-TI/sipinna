@@ -12,10 +12,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 
-/** Bandeja de revisión del administrador y del superadmin. */
+/**
+ * Bandeja de revisión del administrador y del superadmin.
+ *
+ * Consultar (GET): quien opera (DAR_SEGUIMIENTO) y el superadministrador, que supervisa en solo lectura.
+ * Modificar (POST/PUT/PATCH/DELETE): solo quien opera.
+ */
 @RestController
 @RequestMapping("/api/seguimiento")
-@PreAuthorize("hasAuthority('DAR_SEGUIMIENTO')")
 public class SeguimientoController {
 
     private final SeguimientoService seguimientoService;
@@ -29,27 +33,32 @@ public class SeguimientoController {
      * Paginación: ?page=0&size=10&sort=fechaEnvio,desc
      */
     @GetMapping("/registros")
+    @PreAuthorize("hasAnyAuthority('DAR_SEGUIMIENTO', 'SUPERVISAR')")
     public PaginaResponse<RegistroProespinnaResponse> bandeja(
             @RequestParam(required = false) Long periodoId,
             @RequestParam(required = false) Long secretariaId,
             @RequestParam(required = false) String estatus,
             @RequestParam(required = false) String q,
-            @PageableDefault(size = 10, sort = "fechaEnvio", direction = Sort.Direction.DESC) Pageable pageable) {
-        return seguimientoService.bandeja(periodoId, secretariaId, estatus, q, pageable);
+            @PageableDefault(size = 10, sort = "fechaEnvio", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication auth) {
+        return seguimientoService.bandeja(periodoId, secretariaId, estatus, q, supervisa(auth), pageable);
     }
 
     @GetMapping("/registros/{id}")
-    public DetalleSeguimientoResponse detalle(@PathVariable Long id) {
-        return seguimientoService.detalle(id);
+    @PreAuthorize("hasAnyAuthority('DAR_SEGUIMIENTO', 'SUPERVISAR')")
+    public DetalleSeguimientoResponse detalle(@PathVariable Long id, Authentication auth) {
+        return seguimientoService.detalle(id, supervisa(auth));
     }
 
     @GetMapping("/resumen")
+    @PreAuthorize("hasAnyAuthority('DAR_SEGUIMIENTO', 'SUPERVISAR')")
     public ResumenSeguimientoResponse resumen(@RequestParam(required = false) Long periodoId) {
         return seguimientoService.resumen(periodoId);
     }
 
     /** Cuerpo opcional: { "comentario": "..." } */
     @PostMapping("/registros/{id}/aprobar")
+    @PreAuthorize("hasAuthority('DAR_SEGUIMIENTO')")
     public DetalleSeguimientoResponse aprobar(@PathVariable Long id,
                                               @Valid @RequestBody(required = false) DecisionRequest datos,
                                               Authentication auth) {
@@ -58,9 +67,15 @@ public class SeguimientoController {
 
     /** Cuerpo obligatorio: { "comentario": "Qué debe corregir" } */
     @PostMapping("/registros/{id}/observar")
+    @PreAuthorize("hasAuthority('DAR_SEGUIMIENTO')")
     public DetalleSeguimientoResponse observar(@PathVariable Long id,
                                                @Valid @RequestBody(required = false) DecisionRequest datos,
                                                Authentication auth) {
         return seguimientoService.observar(id, datos == null ? null : datos.comentario(), auth.getName());
+    }
+
+    /** El superadministrador (permiso SUPERVISAR) ve también los borradores; el administrador, no. */
+    private static boolean supervisa(Authentication auth) {
+        return auth.getAuthorities().stream().anyMatch(a -> "SUPERVISAR".equals(a.getAuthority()));
     }
 }

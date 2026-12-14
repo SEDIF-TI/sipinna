@@ -13,6 +13,10 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpec
     Optional<Usuario> findByCorreoOrUsername(String correo, String username);
     Optional<Usuario> findByCorreo(String correo);
 
+    /** Para el filtro JWT: ¿este usuario todavía debe cambiar la contraseña que le asignaron? */
+    @Query("select u.debeCambiarPassword from Usuario u where u.username = :username")
+    Boolean debeCambiarPassword(@Param("username") String username);
+
     /** Solo la fecha del último cambio de contraseña (consulta ligera para el filtro JWT). */
     @Query("select u.passwordCambiadaEn from Usuario u where u.username = :username")
     LocalDateTime passwordCambiadaEn(@Param("username") String username);

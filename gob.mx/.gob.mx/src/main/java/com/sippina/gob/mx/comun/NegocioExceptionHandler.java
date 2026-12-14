@@ -24,7 +24,7 @@ public class NegocioExceptionHandler {
 
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<Map<String, Object>> manejar(NegocioException ex, HttpServletRequest request) {
-        return responder(ex.getStatus(), ex.getMessage(), request);
+        return responder(ex.getStatus(), ex.getMessage(), request, ex.getDetalles());
     }
 
     /** 400 cuando un parámetro de la URL no tiene el tipo esperado (ej. ?periodoId=abc o ?desde=ayer). */
@@ -32,17 +32,18 @@ public class NegocioExceptionHandler {
     public ResponseEntity<Map<String, Object>> parametroInvalido(MethodArgumentTypeMismatchException ex,
                                                                   HttpServletRequest request) {
         return responder(HttpStatus.BAD_REQUEST,
-                "El parámetro '" + ex.getName() + "' tiene un valor no válido: " + ex.getValue(), request);
+                "El parámetro '" + ex.getName() + "' tiene un valor no válido: " + ex.getValue(), request, null);
     }
 
-    private ResponseEntity<Map<String, Object>> responder(HttpStatus status, String mensaje, HttpServletRequest request) {
+    private ResponseEntity<Map<String, Object>> responder(HttpStatus status, String mensaje, HttpServletRequest request,
+                                                          Map<String, String> detalles) {
         Map<String, Object> cuerpo = new LinkedHashMap<>();
         cuerpo.put("status", status.value());
         cuerpo.put("error", status.getReasonPhrase());
         cuerpo.put("mensaje", mensaje);
         cuerpo.put("ruta", request.getRequestURI());
         cuerpo.put("fecha", LocalDateTime.now());
-        cuerpo.put("detalles", null);
+        cuerpo.put("detalles", detalles);
         return ResponseEntity.status(status).body(cuerpo);
     }
 }

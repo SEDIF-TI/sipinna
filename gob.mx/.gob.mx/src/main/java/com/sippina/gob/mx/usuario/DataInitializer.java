@@ -32,10 +32,16 @@ public class DataInitializer {
             Permiso seguimiento = permiso(permisoRepo, "DAR_SEGUIMIENTO", "Revisar y actualizar estatus");
             Permiso reportes    = permiso(permisoRepo, "VER_REPORTES", "Generar reportes o estadísticas");
             Permiso usuarios    = permiso(permisoRepo, "GESTIONAR_USUARIOS", "Administrar usuarios y secretarías");
+            Permiso periodos    = permiso(permisoRepo, "GESTIONAR_PERIODOS", "Abrir y cerrar trimestres de captura");
+            Permiso supervisar  = permiso(permisoRepo, "SUPERVISAR", "Monitorear todas las capturas, incluidos los borradores");
 
             // 2. Roles y sus permisos
-            rol(rolRepo, Rol.SUPERADMINISTRADOR, capturar, consultar, seguimiento, reportes, usuarios);
-            rol(rolRepo, Rol.ADMINISTRADOR, consultar, seguimiento, reportes);
+            //    ADMINISTRADOR y SUPERADMINISTRADOR tienen los mismos permisos: revisan (aprueban u observan),
+            //    ven reportes y administran usuarios, secretarías, periodos y auditoría.
+            //    Lo único extra del SUPERADMINISTRADOR es SUPERVISAR: monitorea las capturas de todas las
+            //    dependencias, incluidos los borradores que todavía no se envían.
+            rol(rolRepo, Rol.SUPERADMINISTRADOR, consultar, seguimiento, reportes, usuarios, periodos, supervisar);
+            rol(rolRepo, Rol.ADMINISTRADOR, consultar, seguimiento, reportes, usuarios, periodos);
             rol(rolRepo, Rol.USUARIO, capturar, consultar);
 
             // 3. Secretaría de prueba

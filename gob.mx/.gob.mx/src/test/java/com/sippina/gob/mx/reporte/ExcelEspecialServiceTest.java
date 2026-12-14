@@ -125,7 +125,7 @@ class ExcelEspecialServiceTest {
         r.getMunicipios().add(new Municipio("001", "Acajete"));
         r.setPoblacionObjetivo("NNA");
         r.setPoblacionPotencial(null);
-        r.setPoblacionAtendida(9);
+        r.setPoblacionAtendida(9L);
         r.setFechaInicio(LocalDate.of(2026, 11, 3));
         r.setFechaConclusion(LocalDate.of(2026, 11, 28));
         r.getBeneficiarios().add(new BeneficiarioEdad(Sexo.MUJER, 11, 2));

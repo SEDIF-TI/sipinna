@@ -6,6 +6,15 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 
 - **Sesión:** después del login, cada llamada lleva el encabezado `Authorization: Bearer <token>`. El token dura `JWT_EXPIRATION_MINUTES` (60 por defecto).
 - **Permisos:** cada ruta indica el permiso que pide. Sin sesión responde **401**; con sesión pero sin permiso, **403**.
+- **Roles:**
+
+  | Rol | Permisos | Qué hace |
+  |---|---|---|
+  | `ADMINISTRADOR` | `CONSULTAR`, `DAR_SEGUIMIENTO`, `VER_REPORTES`, `GESTIONAR_USUARIOS`, `GESTIONAR_PERIODOS` | Opera todo: revisa (aprueba u observa), reportes, usuarios, secretarías, periodos y auditoría |
+  | `SUPERADMINISTRADOR` | Los mismos del administrador **+ `SUPERVISAR`** | Lo mismo que el administrador y, además, **monitorea las capturas**: en seguimiento ve también los **borradores** de todas las dependencias (filtro `estatus=BORRADOR`) |
+  | `USUARIO` (capturista) | `CAPTURAR`, `CONSULTAR` | Captura y consulta lo de su dependencia |
+
+  El frontend debe decidir qué mostrar con los **permisos** (vienen en el login y en `/api/auth/me`) o con `/api/panel/menu`, no con el nombre del rol. `soloLectura: true` en el menú significa "solo puede ver" (tiene `SUPERVISAR` pero ningún permiso para operar); con los roles actuales nadie queda así, pero el frontend debe respetarlo escondiendo los botones de crear, editar, aprobar, etc.
 - **Fechas:** formato `AAAA-MM-DD` (`2026-11-03`).
 - **Errores:** todos tienen la misma forma. El frontend muestra `mensaje` y, si existe, `detalles` campo por campo.
 
@@ -22,6 +31,11 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 ```
 
 - **Estatus de un registro:** `BORRADOR` → `ENVIADO` → `APROBADO`, u `OBSERVADO` cuando el revisor lo devuelve. Un observado se corrige y se reenvía.
+- **Quién observó (en cualquier registro de las listas, PROESPINNA y Especial, tanto "Mis registros" como la bandeja de revisión):**
+  - `observacion`: el comentario, solo mientras el registro está `OBSERVADO`.
+  - `observadoPor`: usuario del administrador que hizo la **última** observación (ej. `"admin"`). Se conserva después de corregir y reenviar.
+  - `fechaObservacion`: cuándo la hizo.
+  - Si el registro nunca se observó, `observadoPor` y `fechaObservacion` vienen en `null`.
 
 ---
 
@@ -29,12 +43,17 @@ Referencia para el frontend. Base local: `http://localhost:8080`. Todas las ruta
 
 | Método | Ruta | Permiso | Cuerpo | Respuesta |
 |---|---|---|---|---|
-| POST | `/api/auth/login` | público | `{ identificador, password }`. `identificador` = usuario o correo | `{ token, tipo, expiraEnSegundos, id, username, rol, permisos[] }` |
-| GET | `/api/auth/me` | sesión | — | datos del usuario actual, incluido `programas`: `["PROESPINNA","ESPECIAL"]`, los programas en que su dependencia puede capturar. El menú muestra solo esos |
+| POST | `/api/auth/login` | público | `{ identificador, password }`. `identificador` = usuario o correo | `{ token, tipo, expiraEnSegundos, id, username, rol, permisos[], debeCambiarPassword }` |
+| POST | `/api/auth/renovar` | sesión (token **vigente**) | — | igual que el login, con un token **nuevo** y otros `expiraEnSegundos`. El token anterior queda revocado. Con un token ya vencido: 401 (volver a iniciar sesión) |
+| GET | `/api/auth/me` | sesión | — | datos del usuario actual, incluido `programas`: `["PROESPINNA","ESPECIAL"]` (los programas en que su dependencia puede capturar; el menú muestra solo esos) y `debeCambiarPassword` |
 | POST | `/api/auth/logout` | sesión | — | `{ mensaje }`. El token queda revocado |
 | POST | `/api/auth/cambiar-password` | sesión | `{ passwordActual, nuevaPassword }` (8 a 72 caracteres) | igual que el login. **Guardar el token nuevo**: los anteriores dejan de servir |
 | POST | `/api/auth/forgot-password` | público | `{ correo }` | `{ mensaje }`, siempre el mismo exista o no el correo |
 | POST | `/api/auth/reset-password` | público | `{ token, nuevaPassword }` | `{ mensaje }` |
+
+**Renovar la sesión:** el frontend sabe cuándo vence el token (`expiraEnSegundos`). Unos 5 minutos antes llama a `/renovar` y guarda el token nuevo; si el usuario está inactivo, conviene preguntarle si quiere seguir conectado.
+
+**Primer ingreso:** cuando el administrador crea un usuario, este queda con `debeCambiarPassword: true` (los usuarios que ya existían no). Mientras siga así, el backend solo le permite `/me`, `/cambiar-password`, `/renovar` y `/logout`; cualquier otra ruta responde **403** con `"codigo": "CAMBIO_PASSWORD_REQUERIDO"`. El frontend debe mandarlo directo a "Cambiar contraseña". Al cambiarla (o restablecerla por correo) queda en `false`.
 
 El enlace de recuperación lleva a `FRONTEND_URL/restablecer-password?token=...`. La pantalla toma el `token` de la URL y lo manda a `reset-password`. El enlace vale `RECUPERACION_MINUTOS` (15) y sirve una sola vez. Sin SMTP configurado, el enlace sale en el log del backend.
 
@@ -42,7 +61,7 @@ El enlace de recuperación lleva a `FRONTEND_URL/restablecer-password?token=...`
 
 | Método | Ruta | Permiso | Para qué |
 |---|---|---|---|
-| GET | `/api/panel/menu` | sesión | opciones de menú que ve el usuario según sus permisos |
+| GET | `/api/panel/menu` | sesión | `{ usuario, modulos, soloLectura }`. Módulos posibles: `captura`, `consulta`, `seguimiento`, `reportes`, `usuarios`, `periodos` |
 | GET | `/api/panel/captura` · `/consulta` · `/seguimiento` · `/reportes` · `/usuarios` | CAPTURAR · CONSULTAR · DAR_SEGUIMIENTO · VER_REPORTES · GESTIONAR_USUARIOS | comprobar si el usuario puede entrar a esa sección |
 
 ---
@@ -75,11 +94,20 @@ Siempre trabaja con los registros de **su** dependencia. La dependencia no se ma
 |---|---|---|
 | GET | `/api/proespinna/registros` | paginado. Filtros: `periodoId`, `estatus`, `q` (texto) |
 | GET | `/api/proespinna/registros/{id}` | — |
-| POST | `/api/proespinna/registros` | crea un borrador (201) |
+| POST | `/api/proespinna/registros` | crea un borrador (201). **Solo `nombreActividad` es obligatorio**; sin `periodoId` usa el trimestre abierto |
 | PUT | `/api/proespinna/registros/{id}` | solo en BORRADOR u OBSERVADO |
 | DELETE | `/api/proespinna/registros/{id}` | solo en BORRADOR (204) |
 | GET | `/api/proespinna/registros/{id}/historial` | quién cambió el estatus, cuándo y el comentario |
-| POST | `/api/proespinna/registros/{id}/enviar` | valida todo y lo manda a revisión |
+| POST | `/api/proespinna/registros/{id}/enviar` | exige que todo esté completo y lo manda a revisión |
+
+**Borradores a medias.** Al guardar (POST o PUT) solo es obligatorio el nombre de la actividad; lo que sí se escriba se valida (catálogos, mes dentro del trimestre, fechas en orden, sin negativos). PUT reemplaza todo el formulario: lo que no se manda queda vacío. Al **enviar**, si falta algo responde **400** con todo lo que falta en `detalles`, y el registro sigue en borrador:
+
+```json
+{ "status": 400, "mensaje": "Completa el registro antes de enviarlo",
+  "detalles": { "mesReportado": "El mes reportado es obligatorio",
+                "estrategiaId": "La estrategia es obligatoria",
+                "beneficiarios": "Registra al menos una niña, niño o adolescente beneficiado" } }
+```
 
 Cuerpo de crear y editar:
 
@@ -102,11 +130,11 @@ Cuerpo de crear y editar:
 
 `mesReportado` debe caer dentro del trimestre del periodo. `municipioIds` solo aplica cuando `cobertura` es `MUNICIPAL`.
 
-### Revisión (Ejecutiva) · permiso `DAR_SEGUIMIENTO`
+### Revisión (Ejecutiva) · consultar: `DAR_SEGUIMIENTO` o `SUPERVISAR` · aprobar u observar: solo `DAR_SEGUIMIENTO`
 
 | Método | Ruta | Notas |
 |---|---|---|
-| GET | `/api/seguimiento/registros` | bandeja paginada, sin borradores. Filtros: `periodoId`, `secretariaId`, `estatus`, `q` |
+| GET | `/api/seguimiento/registros` | bandeja paginada, sin borradores (el superadministrador **sí** ve borradores, también con `estatus=BORRADOR`). Filtros: `periodoId`, `secretariaId`, `estatus`, `q` |
 | GET | `/api/seguimiento/registros/{id}` | detalle con historial |
 | GET | `/api/seguimiento/resumen` | conteo por estatus. Filtro: `periodoId` |
 | POST | `/api/seguimiento/registros/{id}/aprobar` | cuerpo opcional `{ comentario }` |
@@ -124,9 +152,9 @@ Mismas reglas y mismos estatus que PROESPINNA. Cambia el formulario: estrategia,
 |---|---|---|
 | GET | `/api/especial/registros` | paginado. Filtros: `periodoId`, `estatus`, `estrategiaId`, `q` |
 | GET · PUT · DELETE | `/api/especial/registros/{id}` | igual que PROESPINNA |
-| POST | `/api/especial/registros` | crea un borrador (201) |
+| POST | `/api/especial/registros` | crea un borrador (201). Igual que PROESPINNA: **solo `nombreActividad` es obligatorio** |
 | GET | `/api/especial/registros/{id}/historial` | — |
-| POST | `/api/especial/registros/{id}/enviar` | — |
+| POST | `/api/especial/registros/{id}/enviar` | exige que todo esté completo (además: `lineaAccionId`, `poblacionObjetivo` y `poblacionAtendida`); si falta algo, 400 con `detalles` |
 
 ```json
 {
@@ -149,7 +177,7 @@ Mismas reglas y mismos estatus que PROESPINNA. Cambia el formulario: estrategia,
 - `poblacionPotencial: null` significa "No disponible".
 - La línea de acción debe pertenecer a la estrategia elegida.
 
-### Revisión · permiso `DAR_SEGUIMIENTO`
+### Revisión · consultar: `DAR_SEGUIMIENTO` o `SUPERVISAR` (este último ve también borradores) · aprobar u observar: solo `DAR_SEGUIMIENTO`
 
 | Método | Ruta |
 |---|---|
@@ -192,17 +220,17 @@ Con `VER_REPORTES` se ve todo y se puede filtrar por dependencia. Con solo `CAPT
 
 | Método | Ruta | Permiso | Cuerpo y filtros |
 |---|---|---|---|
-| GET | `/api/usuarios` | GESTIONAR_USUARIOS | paginado. Filtros: `q`, `rol`, `activo` |
-| GET | `/api/usuarios/{id}` | GESTIONAR_USUARIOS | — |
+| GET | `/api/usuarios` | GESTIONAR_USUARIOS o SUPERVISAR | paginado. Filtros: `q`, `rol`, `activo` |
+| GET | `/api/usuarios/{id}` | GESTIONAR_USUARIOS o SUPERVISAR | — |
 | POST | `/api/usuarios` | GESTIONAR_USUARIOS | `{ username, correo, password, rol, secretariaId }` |
 | PUT | `/api/usuarios/{id}` | GESTIONAR_USUARIOS | `{ correo, rol, secretariaId }` |
 | PATCH | `/api/usuarios/{id}/estado` | GESTIONAR_USUARIOS | `{ activo }` |
-| GET | `/api/roles` | GESTIONAR_USUARIOS | lista de roles para el combo |
-| GET · POST | `/api/secretarias` | GESTIONAR_USUARIOS | paginado (`q`, `activo`) · `{ nombre, siglas, participaProespinna, participaEspecial }` |
+| GET | `/api/roles` | GESTIONAR_USUARIOS o SUPERVISAR | lista de roles para el combo |
+| GET · POST | `/api/secretarias` | GET: GESTIONAR_USUARIOS o SUPERVISAR · POST: GESTIONAR_USUARIOS | paginado (`q`, `activo`) · `{ nombre, siglas, participaProespinna, participaEspecial }` |
 | PUT · PATCH | `/api/secretarias/{id}` · `/{id}/estado` | GESTIONAR_USUARIOS | `{ nombre, siglas, participaProespinna?, participaEspecial? }` (al editar, `null` = no cambia) · `{ activo }` |
-| GET | `/api/auditoria` | GESTIONAR_USUARIOS | paginado. Filtros: `usuario`, `accion`, `desde`, `hasta` |
-| GET · POST | `/api/periodos` | rol SUPERADMINISTRADOR | `{ anio, trimestre, abierto }` |
-| PATCH | `/api/periodos/{id}/estado` | rol SUPERADMINISTRADOR | `{ activo }` (abre o cierra el trimestre) |
+| GET | `/api/auditoria` | GESTIONAR_USUARIOS o SUPERVISAR | paginado. Filtros: `usuario`, `accion`, `desde`, `hasta` |
+| GET · POST | `/api/periodos` | GET: GESTIONAR_PERIODOS o SUPERVISAR · POST: GESTIONAR_PERIODOS | `{ anio, trimestre, abierto }` |
+| PATCH | `/api/periodos/{id}/estado` | GESTIONAR_PERIODOS | `{ activo }` (abre o cierra el trimestre) |
 
 Cada capturista pertenece a **una** dependencia, y una dependencia no puede tener dos capturistas.
 

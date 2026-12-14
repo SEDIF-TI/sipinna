@@ -22,11 +22,11 @@ public class AuditoriaController {
     private final AuditoriaService auditoriaService;
 
     /**
-     * Bitácora paginada (solo superadministrador).
+     * Bitácora paginada (administrador y superadministrador).
      * Ej: /api/auditoria?page=0&size=20&accion=LOGIN_FALLIDO&desde=2026-12-01&sort=fecha,desc
      */
     @GetMapping
-    @PreAuthorize("hasAuthority('GESTIONAR_USUARIOS')")
+    @PreAuthorize("hasAnyAuthority('GESTIONAR_USUARIOS', 'SUPERVISAR')")
     public PaginaResponse<AuditoriaResponse> buscar(
             @RequestParam(required = false) String usuario,
             @RequestParam(required = false) String accion,

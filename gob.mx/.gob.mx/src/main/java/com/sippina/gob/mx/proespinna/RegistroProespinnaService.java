@@ -12,6 +12,8 @@ import com.sippina.gob.mx.comun.Cobertura;
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
+import com.sippina.gob.mx.comun.UltimaObservacion;
+import com.sippina.gob.mx.comun.Faltantes;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.comun.Programa;
 import com.sippina.gob.mx.comun.PaginaResponse;
@@ -139,9 +141,7 @@ public class RegistroProespinnaService {
         if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
-        if (r.getTotalNna() == 0) {
-            throw NegocioException.invalido("Registra al menos una niña, niño o adolescente beneficiado antes de enviar");
-        }
+        validarCompleto(r);
         r.setEstatus(EstatusRegistro.ENVIADO);
         r.setFechaEnvio(LocalDateTime.now());
         historialService.registrar(r, anterior, EstatusRegistro.ENVIADO,
@@ -153,37 +153,46 @@ public class RegistroProespinnaService {
 
     // ---------- reglas ----------
 
-    /** Copia los datos del formulario al registro, validando las reglas del formato. */
+    /**
+     * Copia los datos del formulario al registro. Sirve para borradores a medias: solo el nombre es
+     * obligatorio; lo que venga se valida (que exista en el catálogo, mes dentro del trimestre, fechas en orden).
+     * PUT reemplaza el formulario completo: un campo que no se manda queda vacío.
+     */
     private void aplicar(RegistroProespinna r, RegistroProespinnaRequest d) {
-        PeriodoCaptura periodo = periodoService.buscar(d.periodoId());
+        // Sin periodo: se queda el que ya tenía (al editar) o se usa el trimestre abierto (al crear)
+        PeriodoCaptura periodo = d.periodoId() == null && r.getPeriodo() != null
+                ? r.getPeriodo() : periodoService.buscarOAbierto(d.periodoId());
         // Al corregir un registro OBSERVADO se permite su mismo periodo aunque ya esté cerrado
         boolean correccionMismoPeriodo = r.getEstatus() == EstatusRegistro.OBSERVADO
                 && r.getPeriodo() != null && Objects.equals(r.getPeriodo().getId(), periodo.getId());
         if (!periodo.isAbierto() && !correccionMismoPeriodo) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
-        Estrategia estrategia = estrategiaRepository.findById(d.estrategiaId())
-                .filter(e -> PROGRAMA.equals(e.getPrograma()) && e.isActivo())
-                .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
-        AccionPuntual accion = accionPuntualRepository.findById(d.accionPuntualId())
-                .filter(AccionPuntual::isActivo)
-                .orElseThrow(() -> NegocioException.invalido("La acción puntual no existe"));
-        if (!accion.getEstrategia().getId().equals(estrategia.getId())) {
+        AccionPuntual accion = d.accionPuntualId() == null ? null
+                : accionPuntualRepository.findById(d.accionPuntualId())
+                        .filter(AccionPuntual::isActivo)
+                        .orElseThrow(() -> NegocioException.invalido("La acción puntual no existe"));
+        // Si eligió la acción pero no la estrategia, la estrategia es la de la acción
+        Estrategia estrategia = d.estrategiaId() == null ? (accion == null ? null : accion.getEstrategia())
+                : estrategiaRepository.findById(d.estrategiaId())
+                        .filter(e -> PROGRAMA.equals(e.getPrograma()) && e.isActivo())
+                        .orElseThrow(() -> NegocioException.invalido("La estrategia no existe"));
+        if (accion != null && !accion.getEstrategia().getId().equals(estrategia.getId())) {
             throw NegocioException.invalido("La acción puntual " + accion.getClave()
                     + " no pertenece a la estrategia " + estrategia.getClave());
         }
-        validarMesEnTrimestre(d.mesReportado(), periodo);
-        if (d.fechaConclusion().isBefore(d.fechaInicio())) {
+        if (d.mesReportado() != null) {
+            validarMesEnTrimestre(d.mesReportado(), periodo);
+        }
+        if (d.fechaInicio() != null && d.fechaConclusion() != null && d.fechaConclusion().isBefore(d.fechaInicio())) {
             throw NegocioException.invalido("La fecha de conclusión no puede ser anterior a la de inicio");
         }
 
-        Cobertura cobertura = Cobertura.valueOf(d.cobertura());
+        Cobertura cobertura = d.cobertura() == null ? null : Cobertura.valueOf(d.cobertura());
         HashSet<Municipio> municipios = new HashSet<>();
-        if (cobertura == Cobertura.MUNICIPAL) {
-            List<Long> ids = d.municipioIds() == null ? List.of() : d.municipioIds();
-            if (ids.isEmpty()) {
-                throw NegocioException.invalido("Si la cobertura es municipal, selecciona al menos un municipio");
-            }
+        // Los municipios solo aplican si la cobertura no es estatal; que haya al menos uno se exige al enviar
+        if (cobertura != Cobertura.ESTATAL && d.municipioIds() != null && !d.municipioIds().isEmpty()) {
+            List<Long> ids = d.municipioIds();
             municipios.addAll(municipioRepository.findAllById(ids));
             if (municipios.size() != new HashSet<>(ids).size()) {
                 throw NegocioException.invalido("Alguno de los municipios no existe");
@@ -194,32 +203,61 @@ public class RegistroProespinnaService {
         r.setEstrategia(estrategia);
         aplicarAsociadas(r, d);
         r.setAccionPuntualCatalogo(accion);
-        r.setAccionPuntual(accion.getClave() + " " + accion.getDescripcion());
+        r.setAccionPuntual(accion == null ? null : accion.getClave() + " " + accion.getDescripcion());
         r.setMesReportado(d.mesReportado());
-        r.setNumeroActividades(d.numeroActividades());
+        if (d.numeroActividades() != null) {
+            r.setNumeroActividades(d.numeroActividades());
+        }
         r.setNombreActividad(d.nombreActividad().trim());
-        r.setDescripcion(d.descripcion().trim());
+        r.setDescripcion(vacioANull(d.descripcion()));
         r.setCobertura(cobertura);
         r.getMunicipios().clear();
         r.getMunicipios().addAll(municipios);
         r.setFechaInicio(d.fechaInicio());
         r.setFechaConclusion(d.fechaConclusion());
 
+        // Población: lo que no se mande cuenta como 0
         BeneficiariosDto b = d.beneficiarios();
         BeneficiariosProespinna e = r.getBeneficiarios();
-        e.setNinas0a5(b.ninas0a5());
-        e.setNinas6a8(b.ninas6a8());
-        e.setNinas9a11(b.ninas9a11());
-        e.setAdolescentesMujeres12a14(b.adolescentesMujeres12a14());
-        e.setAdolescentesMujeres15a17(b.adolescentesMujeres15a17());
-        e.setNinos0a5(b.ninos0a5());
-        e.setNinos6a8(b.ninos6a8());
-        e.setNinos9a11(b.ninos9a11());
-        e.setAdolescentesHombres12a14(b.adolescentesHombres12a14());
-        e.setAdolescentesHombres15a17(b.adolescentesHombres15a17());
+        e.setNinas0a5(b == null ? 0 : n(b.ninas0a5()));
+        e.setNinas6a8(b == null ? 0 : n(b.ninas6a8()));
+        e.setNinas9a11(b == null ? 0 : n(b.ninas9a11()));
+        e.setAdolescentesMujeres12a14(b == null ? 0 : n(b.adolescentesMujeres12a14()));
+        e.setAdolescentesMujeres15a17(b == null ? 0 : n(b.adolescentesMujeres15a17()));
+        e.setNinos0a5(b == null ? 0 : n(b.ninos0a5()));
+        e.setNinos6a8(b == null ? 0 : n(b.ninos6a8()));
+        e.setNinos9a11(b == null ? 0 : n(b.ninos9a11()));
+        e.setAdolescentesHombres12a14(b == null ? 0 : n(b.adolescentesHombres12a14()));
+        e.setAdolescentesHombres15a17(b == null ? 0 : n(b.adolescentesHombres15a17()));
         r.setTotalNna(e.total());
 
         r.setComentarios(vacioANull(d.comentarios()));
+    }
+
+    /**
+     * Antes de ENVIAR: todo lo que el formato oficial pide debe estar capturado.
+     * Si falta algo responde 400 con la lista completa en "detalles" y el registro sigue en borrador.
+     * (Paquete-privado para poder probarlo.)
+     */
+    static void validarCompleto(RegistroProespinna r) {
+        boolean sinAccion = r.getAccionPuntualCatalogo() == null && Faltantes.vacio(r.getAccionPuntual());
+        new Faltantes()
+                .si(r.getMesReportado() == null, "mesReportado", "El mes reportado es obligatorio")
+                .si(r.getEstrategia() == null, "estrategiaId", "La estrategia es obligatoria")
+                .si(sinAccion, "accionPuntualId", "La acción puntual es obligatoria")
+                .si(Faltantes.vacio(r.getDescripcion()), "descripcion", "La descripción es obligatoria")
+                .si(r.getCobertura() == null, "cobertura", "La cobertura es obligatoria")
+                .si(r.getCobertura() == Cobertura.MUNICIPAL && r.getMunicipios().isEmpty(), "municipioIds",
+                        "Si la cobertura es municipal, selecciona al menos un municipio")
+                .si(r.getFechaInicio() == null, "fechaInicio", "La fecha de inicio es obligatoria")
+                .si(r.getFechaConclusion() == null, "fechaConclusion", "La fecha de conclusión es obligatoria")
+                .si(r.getTotalNna() == 0, "beneficiarios",
+                        "Registra al menos una niña, niño o adolescente beneficiado")
+                .lanzarSiHay();
+    }
+
+    private static int n(Integer valor) {
+        return valor == null ? 0 : valor;
     }
 
     /** El mes debe caer dentro del trimestre: T1 = 1-3, T2 = 4-6, T3 = 7-9, T4 = 10-12. */
@@ -295,7 +333,7 @@ public class RegistroProespinnaService {
     /** También lo usa SeguimientoService para no repetir el mapeo. */
     RegistroProespinnaResponse aRespuesta(RegistroProespinna r) {
         BeneficiariosProespinna b = r.getBeneficiarios();
-        Objetivo objetivo = r.getEstrategia().getObjetivo();
+        Objetivo objetivo = r.getEstrategia() == null ? null : r.getEstrategia().getObjetivo();
         List<ItemCatalogo> asociadas = r.getAsociadas().stream()
                 .sorted(Comparator.comparing(Secretaria::getNombre))
                 .map(s -> new ItemCatalogo(s.getId(), s.getSiglas(), s.getNombre()))
@@ -304,6 +342,7 @@ public class RegistroProespinnaService {
                 .sorted(Comparator.comparing(Municipio::getNombre))
                 .map(m -> new ItemCatalogo(m.getId(), m.getClave(), m.getNombre()))
                 .toList();
+        UltimaObservacion obs = historialService.ultimaObservacion(r);
         return new RegistroProespinnaResponse(
                 r.getId(),
                 r.getEstatus().name(),
@@ -311,7 +350,8 @@ public class RegistroProespinnaService {
                 PeriodoService.aRespuesta(r.getPeriodo()),
                 r.getMesReportado(),
                 objetivo == null ? null : new ItemCatalogo(objetivo.getId(), objetivo.getClave(), objetivo.getNombre()),
-                new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getDescripcion()),
+                r.getEstrategia() == null ? null
+                        : new ItemCatalogo(r.getEstrategia().getId(), r.getEstrategia().getClave(), r.getEstrategia().getDescripcion()),
                 r.getAccionPuntualCatalogo() == null ? null : r.getAccionPuntualCatalogo().getId(),
                 r.getAccionPuntual(),
                 r.getDependenciaAsociada(),
@@ -320,7 +360,7 @@ public class RegistroProespinnaService {
                 r.getNombreActividad(),
                 r.getDescripcion(),
                 r.getNumeroActividades(),
-                r.getCobertura().name(),
+                r.getCobertura() == null ? null : r.getCobertura().name(),
                 municipios,
                 r.getFechaInicio(),
                 r.getFechaConclusion(),
@@ -334,6 +374,8 @@ public class RegistroProespinnaService {
                 r.getFechaCreacion(),
                 r.getFechaActualizacion(),
                 r.getFechaEnvio(),
-                historialService.ultimaObservacion(r));
+                r.getEstatus() == EstatusRegistro.OBSERVADO && obs != null ? obs.comentario() : null,
+                obs == null ? null : obs.usuario(),
+                obs == null ? null : obs.fecha());
     }
 }

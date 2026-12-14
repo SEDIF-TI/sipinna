@@ -9,10 +9,14 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Solo la Secretaría Ejecutiva (superadmin) abre y cierra trimestres. */
+/**
+ * Trimestres de captura: el administrador los abre y cierra.
+ *
+ * Consultar (GET): quien opera (GESTIONAR_PERIODOS) y el superadministrador, que supervisa en solo lectura.
+ * Modificar (POST/PUT/PATCH/DELETE): solo quien opera.
+ */
 @RestController
 @RequestMapping("/api/periodos")
-@PreAuthorize("hasRole('SUPERADMINISTRADOR')")
 public class PeriodoController {
 
     private final PeriodoService periodoService;
@@ -22,11 +26,13 @@ public class PeriodoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('GESTIONAR_PERIODOS', 'SUPERVISAR')")
     public List<PeriodoResponse> listar() {
         return periodoService.listar();
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('GESTIONAR_PERIODOS')")
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodoResponse crear(@Valid @RequestBody PeriodoRequest datos, Authentication auth) {
         return periodoService.crear(datos, auth.getName());
@@ -34,6 +40,7 @@ public class PeriodoController {
 
     /** { "activo": true } abre el periodo, { "activo": false } lo cierra. */
     @PatchMapping("/{id}/estado")
+    @PreAuthorize("hasAuthority('GESTIONAR_PERIODOS')")
     public PeriodoResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest datos, Authentication auth) {
         return periodoService.cambiarEstado(id, datos.activo(), auth.getName());
     }
