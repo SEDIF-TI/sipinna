@@ -55,7 +55,6 @@ export function useVigilarPeriodos({ activo, token, cuenta }) {
           tipo: 'exito',
           grupo: 'periodo',
           importante: true,
-          accion: { texto: 'Ir al inicio', ruta: '/' },
         }),
       );
       cerraron.forEach((p) =>

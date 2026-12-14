@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Button, Chip, Stack, TextField, Typography } from '@mui/material';
-import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import { formatearFecha } from '../../comun/fechas';
 import CampoFecha from '../../comun/componentes/CampoFecha';
@@ -66,7 +65,6 @@ export default function AuditoriaTab() {
   const [accion, setAccion] = useState('');
   const [desde, setDesde] = useState(''); // AAAA-MM-DD
   const [hasta, setHasta] = useState('');
-  const [fallidos, setFallidos] = useState(null);
   const rangoMalo = !!desde && !!hasta && hasta < desde;
 
   // El filtro y la paginación los hace el backend.
@@ -84,19 +82,6 @@ export default function AuditoriaTab() {
     [token, q, accion, desde, hasta],
   );
   const lista = usePaginado(rangoMalo ? null : pedir);
-
-  // Inicios de sesión fallidos de los últimos 7 días (solo el total).
-  useEffect(() => {
-    let cancelado = false;
-    const hace7 = new Date(Date.now() - 7 * 24 * 3600 * 1000).toLocaleDateString('en-CA'); // en-CA = AAAA-MM-DD
-    adminApi
-      .auditoria(token, { accion: 'LOGIN_FALLIDO', desde: hace7, size: 1 })
-      .then((p) => !cancelado && setFallidos(p.page.totalElements))
-      .catch(() => undefined);
-    return () => {
-      cancelado = true;
-    };
-  }, [token, lista.info?.totalElements]);
 
   const hayFiltros = !!(usuario || accion || desde || hasta);
   const limpiar = () => {
@@ -144,24 +129,12 @@ export default function AuditoriaTab() {
           />
         </Stack>
       </Stack>
-      <Stack direction="row" spacing={1}>
-        <Button
-          variant="outlined"
-          startIcon={<RefreshRounded />}
-          loading={lista.cargando && !lista.primeraCarga}
-          onClick={lista.recargar}
-        >
-          Actualizar
-        </Button>
-        {hayFiltros ? <Button onClick={limpiar}>Limpiar filtros</Button> : null}
-      </Stack>
-
-      {fallidos ? (
-        <Alert severity="warning">
-          En los últimos 7 días hubo {fallidos}{' '}
-          {fallidos === 1 ? 'inicio de sesión fallido' : 'inicios de sesión fallidos'}.
-        </Alert>
+      {hayFiltros ? (
+        <Stack direction="row">
+          <Button onClick={limpiar}>Limpiar filtros</Button>
+        </Stack>
       ) : null}
+
       {lista.error ? <Alert severity="error">{lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (

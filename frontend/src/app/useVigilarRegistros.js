@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAvisar } from '../comun/avisos/Avisos';
+import { separar } from '../comun/observaciones';
 import { especialApi } from '../modulos/especial/api';
 import { proespinnaApi } from '../modulos/proespinna/api';
 
@@ -70,8 +71,11 @@ export function useVigilarRegistros({ activo, token, cuenta }) {
         if (r.estatus === 'APROBADO') {
           avisar(`Se aprobó «${r.nombreActividad}».`, { tipo: 'exito', importante: true });
         } else if (r.estatus === 'OBSERVADO') {
+          const { total } = separar(r.observacion);
           avisar(
-            `El administrador regresó «${r.nombreActividad}»${r.observacion ? `: ${r.observacion}` : ' con observaciones.'}`,
+            total > 1
+              ? `El administrador regresó «${r.nombreActividad}» con ${total} observaciones.`
+              : `El administrador regresó «${r.nombreActividad}»${r.observacion && !total ? `: ${r.observacion}` : ' con observaciones.'}`,
             { tipo: 'info', importante: true, accion: { texto: 'Corregir', ruta: p.formulario(r.id) } },
           );
         }

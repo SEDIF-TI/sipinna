@@ -47,7 +47,9 @@ export default function Historial({ items }) {
                     bgcolor: h.estatusNuevo === 'OBSERVADO' ? '#FDE2E1' : '#F3F2EF',
                   }}
                 >
-                  <Typography variant="body2">{h.comentario}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+                    {h.comentario}
+                  </Typography>
                 </Box>
               ) : null}
             </Box>

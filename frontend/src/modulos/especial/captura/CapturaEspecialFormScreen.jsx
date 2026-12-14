@@ -23,6 +23,8 @@ import { useAvisar } from '../../../comun/avisos/Avisos';
 import { claveCopia, useProtegerCaptura } from '../../../comun/hooks/useProtegerCaptura';
 import { AvisoCopia, DialogoSalir } from '../../../comun/componentes/ProteccionCaptura';
 import BarraAcciones from '../../../comun/componentes/BarraAcciones';
+import { NavegadorCorrecciones } from '../../../comun/componentes/ObservacionSeccion';
+import { ObservacionesContext, useCorreccion } from '../../../comun/observaciones';
 import {
   avisoFechasFueraDelMes,
   FECHA_MAXIMA,
@@ -136,6 +138,15 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
   const [historial, setHistorial] = useState(null);
   const esReenvio = registro?.estatus === 'OBSERVADO';
   const registroId = registro?.id;
+
+  // Observaciones por punto que dejó el administrador (si lo regresó): pastilla «Ver corrección» en cada
+  // punto observado y aviso en la barra de botones.
+  const textoObservacion = esReenvio ? (registro.observacion ?? '') : '';
+  const { contexto: corrigiendo } = useCorreccion({
+    activo: esReenvio && editable,
+    texto: textoObservacion,
+    clave: `sipinna.atendidas.${cuenta}.especial.${registroId}`,
+  });
 
   // Todo lo que se captura, en un objeto: sirve para saber si hay cambios y para la copia local.
   const valores = useMemo(
@@ -354,7 +365,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
   const avisoPoblacion = poblacionAtendida !== '' && total > atendida;
 
   return (
-    <>
+    <ObservacionesContext.Provider value={corrigiendo}>
       <Encabezado
         volver={{ texto: 'Inicio', a: '/' }}
         titulo={registro ? 'Registro · Programa Especial NNA' : 'Nuevo registro · Programa Especial NNA'}
@@ -373,7 +384,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
           No hay ningún periodo de captura abierto, así que no se puede guardar ni enviar.
         </Alert>
       ) : null}
-      {esReenvio ? (
+      {/* Comentario sin puntos (registros regresados antes de este cambio): se muestra completo. */}
+      {esReenvio && !corrigiendo ? (
         <Alert severity="error">
           <AlertTitle>El administrador pidió correcciones</AlertTitle>
           {registro.observacion ? `«${registro.observacion}» ` : ''}Corrige el registro y vuelve a enviarlo a revisión.
@@ -613,6 +625,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
 
       <BarraAcciones
         estado={guardado ? `Guardado a las ${guardado}` : registro ? '' : 'Aún no se ha guardado'}
+        extra={corrigiendo?.general ? <NavegadorCorrecciones /> : null}
         editable={editable}
         onVolver={() => onVolver()}
         guardando={guardando}
@@ -643,6 +656,6 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
           .
         </Typography>
       </Dialogo>
-    </>
+    </ObservacionesContext.Provider>
   );
 }

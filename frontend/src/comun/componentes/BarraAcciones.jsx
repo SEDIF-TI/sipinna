@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Box, Button, Paper, Typography } from '@mui/material';
 import SendRounded from '@mui/icons-material/SendRounded';
 import { ALTO_PIE } from '../layout';
@@ -23,7 +23,24 @@ export default function BarraAcciones({
   onGuardar,
   onEnviar,
   textoEnviar,
+  extra = null,
 }) {
+  // Le dice a la gota de avisos cuánto mide esta barra, para que salga encima y no tape los botones.
+  const barra = useRef(null);
+  useEffect(() => {
+    const el = barra.current;
+    if (!el) return;
+    const raiz = document.documentElement.style;
+    const medir = () => raiz.setProperty('--sipinna-barra', `${el.offsetHeight + 12}px`);
+    medir();
+    const observador = new ResizeObserver(medir); // cambia al pasar a dos renglones o al celular
+    observador.observe(el);
+    return () => {
+      observador.disconnect();
+      raiz.removeProperty('--sipinna-barra');
+    };
+  }, []);
+
   useEffect(() => {
     if (!editable || deshabilitado) return;
     const alTeclear = (e) => {
@@ -42,6 +59,7 @@ export default function BarraAcciones({
 
   return (
     <Paper
+      ref={barra}
       variant="outlined"
       sx={{
         position: 'sticky',
@@ -55,6 +73,8 @@ export default function BarraAcciones({
         boxShadow: '0 4px 24px rgba(0,0,0,.08)',
       }}
     >
+      {/* extra: lo que la pantalla quiera poner a la izquierda (p. ej. las correcciones pendientes). */}
+      {extra}
       <Typography
         variant="body2"
         color="text.secondary"
@@ -66,7 +86,7 @@ export default function BarraAcciones({
         }}
       >
         {estado}
-        {editable ? (
+        {editable && !extra ? (
           <Box component="span" sx={{ display: { xs: 'none', md: 'inline' }, ml: estado ? 1.5 : 0, opacity: 0.75 }}>
             Ctrl+S guarda · Ctrl+Enter envía
           </Box>

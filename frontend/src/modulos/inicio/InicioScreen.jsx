@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router';
 import {
   Alert,
@@ -173,6 +173,13 @@ export default function InicioScreen() {
     return () => window.removeEventListener(EVENTO_PERIODOS, alCambiar);
   }, []);
 
+  // Botones «Nuevo» sin periodo abierto: se ven deshabilitados y, al pulsarlos, explican por qué.
+  const avisarSinPeriodo = () =>
+    avisar('No hay un periodo de captura abierto. Podrás capturar cuando la Secretaría Ejecutiva abra uno.', {
+      tipo: 'info',
+      grupo: 'periodo',
+    });
+
   // Sin periodo abierto: se avisa con una gota (una vez por sesión y por cuenta); queda en la campana.
   useEffect(() => {
     if (!puedeCapturar || !registros || hayPeriodo) return;
@@ -188,8 +195,6 @@ export default function InicioScreen() {
       grupo: 'periodo',
     });
   }, [puedeCapturar, registros, hayPeriodo, avisar, usuario.id, usuario.username]);
-
-  const observados = useMemo(() => (registros ?? []).filter((r) => r.estatus === 'OBSERVADO'), [registros]);
 
   // Lo regresado se ve en el cuadro rojo de abajo; los avisos de cambios NUEVOS los da useVigilarRegistros.
 
@@ -367,14 +372,14 @@ export default function InicioScreen() {
                 : `${pendientes} registros esperan tu revisión. El que lleva más tiempo esperando va primero.`
         }
         accion={
-          puedeCapturar && hayPeriodo ? (
+          puedeCapturar ? (
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-              <Button variant="contained" startIcon={<AddRounded />} component={RouterLink} to={PROGRAMAS[0].nuevo}>
+              <BotonNuevo variant="contained" a={PROGRAMAS[0].nuevo} abierto={hayPeriodo} onCerrado={avisarSinPeriodo}>
                 Nuevo PROESPINNA
-              </Button>
-              <Button variant="outlined" startIcon={<AddRounded />} component={RouterLink} to={PROGRAMAS[1].nuevo}>
+              </BotonNuevo>
+              <BotonNuevo variant="outlined" a={PROGRAMAS[1].nuevo} abierto={hayPeriodo} onCerrado={avisarSinPeriodo}>
                 Nuevo Programa Especial NNA
-              </Button>
+              </BotonNuevo>
             </Stack>
           ) : null
         }
@@ -433,61 +438,6 @@ export default function InicioScreen() {
           </Alert>
         );
       })}
-
-      {/* Cuadro de revisión: lo que el administrador regresó, con su comentario y el atajo para corregir. */}
-      {capturista && observados.length ? (
-        <Card sx={{ borderColor: 'error.light', bgcolor: 'rgba(179,38,30,.03)' }}>
-          <CardContent>
-            <Typography variant="h3" component="h2" sx={{ mb: 0.5 }}>
-              {observados.length === 1
-                ? 'Un registro necesita correcciones'
-                : `${observados.length} registros necesitan correcciones`}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              El administrador los regresó con estos comentarios. Corrígelos y vuelve a enviarlos.
-            </Typography>
-            <Stack spacing={1.5}>
-              {observados.map((r) => (
-                <Stack
-                  key={r.fila}
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={2}
-                  sx={{
-                    p: 1.5,
-                    borderRadius: '12px',
-                    bgcolor: 'background.paper',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    alignItems: { sm: 'center' },
-                  }}
-                >
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 600 }}>
-                      {r.nombreActividad}{' '}
-                      <Typography component="span" variant="caption" color="text.secondary">
-                        · {r.programa.nombre}
-                      </Typography>
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: 'error.dark', mt: 0.25 }}>
-                      «{r.observacion ?? 'Sin comentario'}»
-                    </Typography>
-                  </Box>
-                  <Button
-                    variant="contained"
-                    color="error"
-                    startIcon={<EditNoteOutlined />}
-                    component={RouterLink}
-                    to={r.programa.formulario(r.id)}
-                    sx={{ flexShrink: 0 }}
-                  >
-                    Corregir
-                  </Button>
-                </Stack>
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Tarjetas que filtran: un clic filtra la tabla, otro clic quita el filtro. */}
       <Indicadores>
@@ -602,5 +552,42 @@ export default function InicioScreen() {
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Botón «Nuevo …». Con periodo abierto lleva al formulario. Sin periodo se ve deshabilitado, pero NO usa
+ * `disabled` (un botón deshabilitado no recibe clics): usa aria-disabled, así el lector de pantalla lo anuncia
+ * como no disponible y al pulsarlo sale la gota que explica por qué.
+ */
+function BotonNuevo({ variant, a, abierto, onCerrado, children }) {
+  if (abierto) {
+    return (
+      <Button variant={variant} startIcon={<AddRounded />} component={RouterLink} to={a}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant={variant}
+      startIcon={<AddRounded />}
+      aria-disabled="true"
+      onClick={onCerrado}
+      disableRipple
+      sx={{
+        cursor: 'not-allowed',
+        boxShadow: 'none',
+        ...(variant === 'contained'
+          ? { bgcolor: '#E4E2DE', color: '#6B6A66', '&:hover': { bgcolor: '#E4E2DE', boxShadow: 'none' } }
+          : {
+              borderColor: '#D7D3CD',
+              color: '#6B6A66',
+              '&:hover': { borderColor: '#D7D3CD', bgcolor: 'transparent' },
+            }),
+      }}
+    >
+      {children}
+    </Button>
   );
 }

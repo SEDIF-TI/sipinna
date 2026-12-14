@@ -2,15 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Chip, Stack, TextField, Typography } from '@mui/material';
 import { ApiError } from '../api/client';
 import Dialogo from './Dialogo';
-
-// Observaciones que se repiten mucho: un clic las agrega al comentario (se pueden editar después).
-const FRASES = [
-  'Falta desglosar la población por municipio.',
-  'Las fechas no coinciden con el mes reportado.',
-  'La descripción no explica qué se hizo ni con quién.',
-  'Revisa el total de NNA beneficiados.',
-  'La acción puntual no corresponde a la actividad.',
-];
+import { FRASES } from '../observaciones';
 
 /** Confirmar "Aprobar" o "Regresar con observaciones" (el comentario es obligatorio al observar). */
 export default function DialogoDecision({ tipo, nombre, onCerrar, onConfirmar }) {

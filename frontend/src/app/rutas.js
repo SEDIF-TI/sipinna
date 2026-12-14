@@ -30,11 +30,11 @@ export const MENU = [
   },
   {
     ruta: '/usuarios',
-    titulo: 'Usuarios',
+    titulo: 'Catálogo',
     Icono: GroupOutlined,
     modulo: 'usuarios',
     grupo: 'admin',
-    descripcion: 'Cuentas, secretarías y auditoría',
+    descripcion: 'Cuentas, secretarías y bitácora',
   },
 ];
 

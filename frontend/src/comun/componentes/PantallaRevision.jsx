@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
   Alert,
   AlertTitle,
+  Box,
   Button,
   Card,
   CardContent,
   Grid,
   IconButton,
   Stack,
+  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -25,6 +27,8 @@ import DialogoDecision from './DialogoDecision';
 import Encabezado from './Encabezado';
 import { ChipEstatus } from './Estatus';
 import Historial from './Historial';
+import Dialogo from './Dialogo';
+import { componer, MAX_COMENTARIO, ObservacionesContext, separar } from '../observaciones';
 
 /**
  * Pantalla de revisión de un registro (la usan los dos programas).
@@ -49,7 +53,18 @@ function Revision({ id, api, Detalle }) {
   const posicion = cola.indexOf(pathname);
   const [detalle, setDetalle] = useState(null);
   const [error, setError] = useState(null);
-  const [decision, setDecision] = useState(null); // 'aprobar' | 'observar' | null
+  const [decision, setDecision] = useState(null); // 'aprobar' | null
+  // Observaciones por punto: { '2': 'texto', … } y el punto que se está escribiendo.
+  const [obs, setObs] = useState({});
+  const [editando, setEditando] = useState(null);
+  const [confirmarRegreso, setConfirmarRegreso] = useState(false);
+  const [regresando, setRegresando] = useState(false);
+  // Nombre de cada punto ("Objetivo, estrategia…"): lo registran las secciones al dibujarse.
+  const [titulos, setTitulos] = useState({});
+  const registrarTitulo = useCallback(
+    (n, nombre) => setTitulos((t) => (t[n] === nombre ? t : { ...t, [n]: nombre })),
+    [],
+  );
 
   useEffect(() => {
     let cancelado = false;
@@ -79,14 +94,54 @@ function Revision({ id, api, Detalle }) {
   const revisable = sePuedeRevisar(r.estatus);
   // Si ya se había regresado antes, el revisor ve qué pidió para comprobar que lo corrigieron.
   const observacionAnterior = [...(detalle.historial ?? [])].reverse().find((h) => h.estatusNuevo === 'OBSERVADO');
+  const anterior = separar(observacionAnterior?.comentario);
 
-  const decidir = async (comentario) => {
-    if (decision === 'aprobar') await api.aprobar(token, r.id, comentario || null);
+  const puntos = Object.keys(obs).sort((a, b) => Number(a) - Number(b));
+  const texto = componer({ porSeccion: obs, titulos });
+  const hayObservaciones = puntos.length > 0;
+  const largoDeMas = texto.length > MAX_COMENTARIO;
+  const irAlPunto = (n) =>
+    document.getElementById(`seccion-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Lo que leen las secciones (Bloque): botón "Observar", cuadro para escribir y observación guardada.
+  const contexto = {
+    modo: 'revisar',
+    obs,
+    anteriores: anterior.porSeccion,
+    editando,
+    registrarTitulo,
+    abrir: (n) => setEditando(n),
+    cancelar: () => setEditando(null),
+    guardar: (n, t) => {
+      setObs((o) => ({ ...o, [n]: t }));
+      setEditando(null);
+    },
+    quitar: (n) =>
+      setObs((o) => {
+        const { [n]: _, ...resto } = o;
+        return resto;
+      }),
+  };
+
+  const regresar = async () => {
+    setRegresando(true);
+    try {
+      await decidir('observar', texto);
+    } catch (e) {
+      avisar(e.message, { tipo: 'error' });
+      setRegresando(false);
+    }
+  };
+
+  const decidir = async (tipo, comentario) => {
+    if (tipo === 'aprobar') await api.aprobar(token, r.id, comentario || null);
     else await api.observar(token, r.id, comentario);
     const hecho =
-      decision === 'aprobar'
+      tipo === 'aprobar'
         ? `Se aprobó «${r.nombreActividad}».`
-        : `Se regresó «${r.nombreActividad}» a ${r.secretaria.nombre} con observaciones.`;
+        : `Se regresó «${r.nombreActividad}» a ${r.secretaria.nombre} con ${
+            puntos.length > 1 ? `${puntos.length} observaciones` : 'observaciones'
+          }.`;
     // El registro ya no está pendiente: sale de la cola y se abre el que seguía.
     const restante = cola.filter((ruta) => ruta !== pathname);
     const siguiente = posicion >= 0 ? (restante[posicion] ?? restante[posicion - 1]) : undefined;
@@ -146,16 +201,32 @@ function Revision({ id, api, Detalle }) {
       />
 
       {revisable && observacionAnterior ? (
-        <Alert severity="warning">
-          <AlertTitle>Es un reenvío: antes se regresó con esta observación</AlertTitle>«
-          {observacionAnterior.comentario ?? 'Sin comentario'}» — {observacionAnterior.usuario},{' '}
-          {formatearFecha(observacionAnterior.fecha)}. Revisa que lo hayan corregido.
-        </Alert>
+        anterior.total ? (
+          <Alert severity="warning">
+            <AlertTitle>Es un reenvío</AlertTitle>
+            El {formatearFecha(observacionAnterior.fecha)} se regresó con {anterior.total}{' '}
+            {anterior.total === 1 ? 'observación' : 'observaciones'}. Para verlas, usa el icono de reloj de cada punto y
+            revisa que las hayan corregido.
+            {anterior.general ? ` Comentario general: «${anterior.general}».` : ''}
+          </Alert>
+        ) : (
+          <Alert severity="warning">
+            <AlertTitle>Es un reenvío: antes se regresó con esta observación</AlertTitle>«
+            {observacionAnterior.comentario ?? 'Sin comentario'}» — {observacionAnterior.usuario},{' '}
+            {formatearFecha(observacionAnterior.fecha)}. Revisa que lo hayan corregido.
+          </Alert>
+        )
       ) : null}
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, lg: 8 }}>
-          <Detalle registro={r} />
+          {revisable ? (
+            <ObservacionesContext.Provider value={contexto}>
+              <Detalle registro={r} />
+            </ObservacionesContext.Provider>
+          ) : (
+            <Detalle registro={r} />
+          )}
         </Grid>
         {/* Columna de la derecha: se queda visible al bajar */}
         <Grid size={{ xs: 12, lg: 4 }}>
@@ -169,26 +240,88 @@ function Revision({ id, api, Detalle }) {
                   {revisable ? (
                     <>
                       <Typography variant="body2" color="text.secondary">
-                        Si todo está correcto, apruébalo. Si falta algo, regrésalo a la secretaría explicando qué debe
-                        corregir.
+                        Usa «Observar» en cada punto que deba corregirse. Si todo está bien, apruébalo.
                         {cola.length > 1 ? ' Al decidir se abre el siguiente pendiente.' : ''}
                       </Typography>
+                      {puntos.length ? (
+                        <Box>
+                          <Typography variant="overline" sx={{ fontWeight: 600, color: '#4A4A48' }}>
+                            Observaciones ({puntos.length})
+                          </Typography>
+                          <Stack spacing={1} sx={{ mt: 0.5 }}>
+                            {puntos.map((n) => (
+                              <Button
+                                key={n}
+                                onClick={() => irAlPunto(n)}
+                                sx={{
+                                  display: 'block',
+                                  textAlign: 'left',
+                                  p: '8px 12px',
+                                  border: '1px solid',
+                                  borderColor: 'divider',
+                                  borderRadius: '10px',
+                                  color: 'text.primary',
+                                  fontWeight: 400,
+                                }}
+                              >
+                                <Typography component="span" variant="body2" sx={{ fontWeight: 700, color: '#6B4A00' }}>
+                                  Punto {n}
+                                </Typography>
+                                <Typography
+                                  component="span"
+                                  variant="body2"
+                                  sx={{
+                                    display: '-webkit-box',
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: 'vertical',
+                                    overflow: 'hidden',
+                                    overflowWrap: 'anywhere',
+                                  }}
+                                >
+                                  {obs[n]}
+                                </Typography>
+                              </Button>
+                            ))}
+                          </Stack>
+                        </Box>
+                      ) : null}
+                      {editando ? (
+                        <Typography variant="caption" color="text.secondary">
+                          Termina la observación del punto {editando} para decidir.
+                        </Typography>
+                      ) : null}
+                      {largoDeMas ? (
+                        <Alert severity="error" sx={{ py: 0 }}>
+                          Las observaciones pasan de {MAX_COMENTARIO} caracteres ({texto.length}). Acórtalas.
+                        </Alert>
+                      ) : null}
                       <Button
                         variant="contained"
+                        color="error"
+                        startIcon={<UndoRounded />}
+                        disabled={!hayObservaciones || !!editando || largoDeMas}
+                        onClick={() => setConfirmarRegreso(true)}
+                      >
+                        {puntos.length > 1
+                          ? `Regresar con ${puntos.length} observaciones`
+                          : puntos.length === 1
+                            ? 'Regresar con 1 observación'
+                            : 'Regresar con observaciones'}
+                      </Button>
+                      <Button
+                        variant={hayObservaciones ? 'outlined' : 'contained'}
                         color="success"
                         startIcon={<CheckCircleOutlineRounded />}
+                        disabled={hayObservaciones || !!editando}
                         onClick={() => setDecision('aprobar')}
                       >
                         Aprobar
                       </Button>
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        startIcon={<UndoRounded />}
-                        onClick={() => setDecision('observar')}
-                      >
-                        Regresar con observaciones
-                      </Button>
+                      {hayObservaciones ? (
+                        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', mt: -1 }}>
+                          Para aprobar, quita las observaciones.
+                        </Typography>
+                      ) : null}
                     </>
                   ) : r.estatus === 'OBSERVADO' ? (
                     <Alert severity="warning">
@@ -219,9 +352,43 @@ function Revision({ id, api, Detalle }) {
           tipo={decision}
           nombre={r.nombreActividad}
           onCerrar={() => setDecision(null)}
-          onConfirmar={decidir}
+          onConfirmar={(comentario) => decidir('aprobar', comentario)}
         />
       ) : null}
+
+      <Dialogo
+        abierto={confirmarRegreso}
+        titulo="¿Regresar a la secretaría?"
+        ancho="sm"
+        onCerrar={() => !regresando && setConfirmarRegreso(false)}
+        acciones={
+          <>
+            <Button onClick={() => setConfirmarRegreso(false)} disabled={regresando}>
+              Seguir revisando
+            </Button>
+            <Button color="error" variant="contained" loading={regresando} onClick={regresar}>
+              Regresar
+            </Button>
+          </>
+        }
+      >
+        <Typography sx={{ mb: 1.5 }}>
+          {r.secretaria.nombre} recibirá «{r.nombreActividad}» con esto para corregir:
+        </Typography>
+        <Box
+          sx={{
+            p: 1.5,
+            borderRadius: 1,
+            bgcolor: '#F3F2EF',
+            whiteSpace: 'pre-line',
+            overflowWrap: 'anywhere',
+            fontSize: 14,
+            lineHeight: 1.6,
+          }}
+        >
+          {texto}
+        </Box>
+      </Dialogo>
     </>
   );
 }

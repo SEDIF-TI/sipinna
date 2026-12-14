@@ -6,10 +6,11 @@ import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded';
+import { ALTO_PIE } from '../layout';
 
 /**
- * Avisos tipo "gota": salen de la campana (dentro del encabezado, sin tapar la página), se abren con el
- * texto y se van solos.
+ * Avisos tipo "gota": suben desde abajo, centrados, como una notificación push; se abren con el texto y se
+ * van solos. Quedan encima del pie fijo y de la barra de botones de los formularios.
  *
  * Reglas:
  * - exito / info: se van solos. Duran según el largo del texto (3.5 s + 60 ms por letra, máx. 10 s)
@@ -176,13 +177,13 @@ function Gota({ aviso, onTerminar }) {
       onBlur={seguir}
       sx={{
         position: 'fixed',
-        // Sale de la campana: alineada a la derecha del encabezado y dentro de su franja,
-        // para no tapar el título ni los botones de la página.
-        top: { xs: 8, sm: 10 },
-        right: { xs: 12, md: 'max(16px, calc((100vw - 1240px) / 2 + 24px))' },
-        transformOrigin: 'top right',
+        // Centrada abajo y sube desde el borde, como una notificación push. Queda encima del pie fijo y,
+        // en los formularios, encima de la barra de botones (--sipinna-barra la pone BarraAcciones).
+        left: '50%',
+        bottom: `calc(${ALTO_PIE + 16}px + var(--sipinna-barra, 0px))`,
+        transformOrigin: 'bottom center',
         zIndex: (t) => t.zIndex.snackbar,
-        transform: `translateY(${visible ? 0 : -70}px) scale(${visible ? 1 : 0.6})`,
+        transform: `translateX(-50%) translateY(${visible ? 0 : 90}px) scale(${visible ? 1 : 0.6})`,
         opacity: visible ? 1 : 0,
         // El ancho crece de círculo (48 px) a la pastilla con el texto.
         maxWidth: abierta ? 'min(560px, calc(100vw - 32px))' : 48,
@@ -202,7 +203,7 @@ function Gota({ aviso, onTerminar }) {
           'transform 380ms cubic-bezier(.2,.8,.2,1), opacity 200ms ease, max-width 360ms cubic-bezier(.2,.8,.2,1), padding 360ms ease',
         '@media (prefers-reduced-motion: reduce)': {
           transition: 'opacity 200ms ease',
-          transform: 'none',
+          transform: 'translateX(-50%)',
           maxWidth: 'min(560px, calc(100vw - 32px))',
         },
       }}
