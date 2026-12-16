@@ -15,7 +15,10 @@ const filtrarClave = (items, { inputValue }) => {
   return q ? items.filter((e) => e.clave.startsWith(q) || normalizar(e.nombre).includes(q)) : items;
 };
 
-/** Autocomplete para estrategias y acciones puntuales: muestra clave + texto completo. */
+/**
+ * Autocomplete para estrategias y acciones puntuales. El campo es de varias líneas: crece con el texto elegido
+ * para que se lea completo ahí mismo, sin repetirlo en una caja aparte.
+ */
 export default function SelectorClave({ etiqueta, items, valor, onCambiar, deshabilitado, placeholder, error }) {
   return (
     <>
@@ -47,15 +50,15 @@ export default function SelectorClave({ etiqueta, items, valor, onCambiar, desha
           </Box>
         )}
         renderInput={(p) => (
-          <TextField {...p} label={etiqueta} placeholder={placeholder} error={!!error} helperText={error} />
+          <TextField {...p} multiline label={etiqueta} placeholder={placeholder} error={!!error} helperText={error} />
         )}
+        sx={{
+          // Los botones de borrar y abrir se quedan arriba a la derecha aunque el texto ocupe varias líneas.
+          '& .MuiAutocomplete-inputRoot': { alignItems: 'flex-start' },
+          '& .MuiAutocomplete-endAdornment': { top: 14, transform: 'none' },
+          '& textarea': { lineHeight: 1.5 },
+        }}
       />
-      {/* El texto completo, porque en el campo se corta */}
-      {valor ? (
-        <CajaGris>
-          <b>{valor.clave}</b> {valor.nombre}
-        </CajaGris>
-      ) : null}
     </>
   );
 }

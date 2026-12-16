@@ -14,6 +14,7 @@ import { useDiferido, usePaginado } from '../../comun/hooks/usePaginado';
 import { useSesion } from '../auth/AuthContext';
 import { adminApi } from './api';
 import { useAvisar } from '../../comun/avisos/Avisos';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 export default function SecretariasTab() {
   const { token } = useSesion();
@@ -104,6 +105,8 @@ export default function SecretariasTab() {
 
   const desactivando = modal?.tipo === 'desactivar' ? modal.secretaria : null;
 
+  useAvisoDePantalla(error ?? lista.error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
@@ -135,7 +138,6 @@ export default function SecretariasTab() {
           { valor: 'inactivas', texto: 'Inactivas' },
         ]}
       />
-      {error || lista.error ? <Alert severity="error">{error ?? lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (
         <Cargando />

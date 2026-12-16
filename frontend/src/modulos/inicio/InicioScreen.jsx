@@ -15,8 +15,6 @@ import {
   Typography,
 } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
-import CheckRounded from '@mui/icons-material/CheckRounded';
-import ReplyRounded from '@mui/icons-material/ReplyRounded';
 import EditNoteOutlined from '@mui/icons-material/EditNoteOutlined';
 import DoneAllRounded from '@mui/icons-material/DoneAllRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
@@ -26,7 +24,6 @@ import { useAvisar } from '../../comun/avisos/Avisos';
 import Cargando from '../../comun/componentes/Cargando';
 import Dialogo from '../../comun/componentes/Dialogo';
 import { copiasPendientes } from '../../comun/hooks/useProtegerCaptura';
-import DialogoDecision from '../../comun/componentes/DialogoDecision';
 import Encabezado from '../../comun/componentes/Encabezado';
 import EstadoVacio from '../../comun/componentes/EstadoVacio';
 import { ChipEstatus } from '../../comun/componentes/Estatus';
@@ -41,6 +38,7 @@ import { EVENTO_REGISTROS } from '../../app/useVigilarRegistros';
 import { catalogoApi } from '../catalogo/api';
 import { especialApi, seguimientoEspecialApi } from '../especial/api';
 import { proespinnaApi, seguimientoApi } from '../proespinna/api';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 /**
  * Los dos programas se piden y se muestran igual; solo cambian la API, las rutas y la clave de la estrategia.
@@ -108,7 +106,6 @@ export default function InicioScreen() {
   const [hayPeriodo, setHayPeriodo] = useState(false);
   const [error, setError] = useState(null);
   const [recarga, setRecarga] = useState(0); // sube cuando el vigilante detecta que cambió un estatus
-  const [decision, setDecision] = useState(null); // { tipo: 'aprobar' | 'observar', registro }
   const [eliminar, setEliminar] = useState(null); // borrador por eliminar
   const [eliminando, setEliminando] = useState(false);
   const cuenta = usuario.id ?? usuario.username;
@@ -226,21 +223,6 @@ export default function InicioScreen() {
     }
   };
 
-  const decidir = async (comentario) => {
-    const { tipo, registro: r } = decision;
-    if (tipo === 'aprobar') await r.programa.revision.aprobar(token, r.id, comentario || null);
-    else await r.programa.revision.observar(token, r.id, comentario);
-    // Se cambia el estatus en la tabla sin volver a pedir todo.
-    const nuevo = tipo === 'aprobar' ? 'APROBADO' : 'OBSERVADO';
-    setRegistros((lista) => lista.map((x) => (x.fila === r.fila ? { ...x, estatus: nuevo } : x)));
-    setDecision(null);
-    avisar(
-      tipo === 'aprobar'
-        ? `Se aprobó «${r.nombreActividad}».`
-        : `Se regresó «${r.nombreActividad}» a ${r.secretaria.nombre} con observaciones.`,
-    );
-  };
-
   const columnas = [
     {
       titulo: 'Programa o actividad',
@@ -317,32 +299,8 @@ export default function InicioScreen() {
             </Button>
           </Stack>
         ) : (
-          // Regresar va primero y separado de Aprobar: aprobar no se puede deshacer.
+          // Solo «Revisar»: la decisión se toma dentro del registro, viendo cada punto.
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            {sePuedeRevisar(r.estatus) ? (
-              <>
-                <Tooltip title="Regresar con observaciones">
-                  <IconButton
-                    size="small"
-                    aria-label={`Regresar ${r.nombreActividad} con observaciones`}
-                    onClick={() => setDecision({ tipo: 'observar', registro: r })}
-                    sx={{ color: 'error.main', border: '1px solid', borderColor: 'divider' }}
-                  >
-                    <ReplyRounded fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Aprobar">
-                  <IconButton
-                    size="small"
-                    aria-label={`Aprobar ${r.nombreActividad}`}
-                    onClick={() => setDecision({ tipo: 'aprobar', registro: r })}
-                    sx={{ color: 'success.main', border: '1px solid', borderColor: 'divider' }}
-                  >
-                    <CheckRounded fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </>
-            ) : null}
             <Button
               size="small"
               variant="outlined"
@@ -356,6 +314,21 @@ export default function InicioScreen() {
         ),
     },
   ];
+
+  // Avisos al entrar (antes eran letreros fijos). Los importantes salen en cada visita.
+  useAvisoDePantalla(
+    capturista &&
+      !usuario.secretaria &&
+      'Tu cuenta no tiene una secretaría asignada. Pide al administrador que te asigne una para poder capturar.',
+    { tipo: 'advertencia', importante: true },
+  );
+  useAvisoDePantalla(
+    !capturista && !puedeRevisar && 'Tu cuenta no revisa registros. Puedes ver la información en Consulta.',
+    {
+      accion: { texto: 'Consulta', ruta: '/consulta' },
+    },
+  );
+  useAvisoDePantalla(error, { tipo: 'error', importante: true });
 
   return (
     <>
@@ -384,21 +357,6 @@ export default function InicioScreen() {
           ) : null
         }
       />
-
-      {capturista && !usuario.secretaria ? (
-        <Alert severity="warning">
-          Tu cuenta no tiene una secretaría asignada. Pide al administrador que te asigne una para poder capturar.
-        </Alert>
-      ) : null}
-      {!capturista && !puedeRevisar ? (
-        <Alert severity="info">
-          Tu cuenta no revisa registros. Puedes ver la información en{' '}
-          <Button size="small" component={RouterLink} to="/consulta">
-            Consulta
-          </Button>
-        </Alert>
-      ) : null}
-      {error ? <Alert severity="error">{error}</Alert> : null}
 
       {/* Lo que quedó sin guardar en este equipo: un clic y el formulario ofrece recuperarlo. */}
       {copias.map((c) => {
@@ -542,15 +500,6 @@ export default function InicioScreen() {
           deshacer.
         </Typography>
       </Dialogo>
-
-      {decision ? (
-        <DialogoDecision
-          tipo={decision.tipo}
-          nombre={decision.registro.nombreActividad}
-          onCerrar={() => setDecision(null)}
-          onConfirmar={decidir}
-        />
-      ) : null}
     </>
   );
 }

@@ -119,6 +119,8 @@ export default function Tabla({
           getRowHeight={() => 'auto'}
           disableRowSelectionOnClick
           disableColumnSelector
+          // El menú de cada columna solo ordena (Ascendente / Descendente): sin filtros ni ocultar columnas.
+          disableColumnFilter
           localeText={esES.components.MuiDataGrid.defaultProps.localeText}
           hideFooter={paginadoServidor && !pie}
           pageSizeOptions={[10, 25, 50, 100]}
@@ -138,6 +140,8 @@ export default function Tabla({
           }}
           slotProps={{
             footer: { nombre, pie },
+            // Sin «Ocultar columna» ni «Administrar columnas» en el menú de cada columna.
+            columnMenu: { slots: { columnMenuColumnsItem: null } },
             toolbar: {
               showQuickFilter: true,
               csvOptions: { disableToolbarButton: true },
@@ -147,6 +151,9 @@ export default function Tabla({
           }}
           sx={{
             border: 0,
+            // Líneas entre filas un poco más marcadas que las de MUI (casi no se veían).
+            '--DataGrid-rowBorderColor': '#D3CFC8',
+            '& .MuiDataGrid-columnHeaders, & .MuiDataGrid-columnHeader': { borderBottomColor: '#C9C4BC' },
             '--DataGrid-overlayHeight': vacio ? '240px' : '120px',
             '& .MuiDataGrid-columnHeaders': { bgcolor: '#FAF9F7' },
             '& .MuiDataGrid-columnHeaderTitle': {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import {
   Alert,
-  AlertTitle,
   Box,
   Button,
   Card,
@@ -21,6 +20,7 @@ import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import { sePuedeRevisar } from '../estatus';
 import { formatearFecha } from '../fechas';
 import { useAvisar } from '../avisos/Avisos';
+import useAvisoDePantalla from '../avisos/useAvisoDePantalla';
 import { useSesion } from '../../modulos/auth/AuthContext';
 import Cargando from './Cargando';
 import DialogoDecision from './DialogoDecision';
@@ -28,7 +28,7 @@ import Encabezado from './Encabezado';
 import { ChipEstatus } from './Estatus';
 import Historial from './Historial';
 import Dialogo from './Dialogo';
-import { componer, MAX_COMENTARIO, ObservacionesContext, separar } from '../observaciones';
+import { componer, hilosDe, MAX_COMENTARIO, ObservacionesContext, separar } from '../observaciones';
 
 /**
  * Pantalla de revisión de un registro (la usan los dos programas).
@@ -77,6 +77,9 @@ function Revision({ id, api, Detalle }) {
     };
   }, [api, id, token]);
 
+  // Si ya se había regresado antes, al entrar sale un aviso para que el revisor compruebe que lo corrigieron.
+  useAvisoDePantalla(textoReenvio(detalle), { tipo: 'advertencia', importante: true });
+
   const ir = (ruta, nuevaCola = cola) => navegar(ruta, { state: { cola: nuevaCola, volverA } });
   const volver = { texto: cola.length ? 'Bandeja de revisión' : 'Inicio', a: volverA };
 
@@ -95,6 +98,8 @@ function Revision({ id, api, Detalle }) {
   // Si ya se había regresado antes, el revisor ve qué pidió para comprobar que lo corrigieron.
   const observacionAnterior = [...(detalle.historial ?? [])].reverse().find((h) => h.estatusNuevo === 'OBSERVADO');
   const anterior = separar(observacionAnterior?.comentario);
+  // Lo que la capturista contestó al reenviar (el reenvío que siguió a esa observación).
+  const respuestas = separar(reenvioDe(detalle.historial, observacionAnterior)?.comentario).porSeccion;
 
   const puntos = Object.keys(obs).sort((a, b) => Number(a) - Number(b));
   const texto = componer({ porSeccion: obs, titulos });
@@ -108,6 +113,8 @@ function Revision({ id, api, Detalle }) {
     modo: 'revisar',
     obs,
     anteriores: anterior.porSeccion,
+    respuestas,
+    hilos: hilosDe(detalle.historial),
     editando,
     registrarTitulo,
     abrir: (n) => setEditando(n),
@@ -200,24 +207,6 @@ function Revision({ id, api, Detalle }) {
         }
       />
 
-      {revisable && observacionAnterior ? (
-        anterior.total ? (
-          <Alert severity="warning">
-            <AlertTitle>Es un reenvío</AlertTitle>
-            El {formatearFecha(observacionAnterior.fecha)} se regresó con {anterior.total}{' '}
-            {anterior.total === 1 ? 'observación' : 'observaciones'}. Para verlas, usa el icono de reloj de cada punto y
-            revisa que las hayan corregido.
-            {anterior.general ? ` Comentario general: «${anterior.general}».` : ''}
-          </Alert>
-        ) : (
-          <Alert severity="warning">
-            <AlertTitle>Es un reenvío: antes se regresó con esta observación</AlertTitle>«
-            {observacionAnterior.comentario ?? 'Sin comentario'}» — {observacionAnterior.usuario},{' '}
-            {formatearFecha(observacionAnterior.fecha)}. Revisa que lo hayan corregido.
-          </Alert>
-        )
-      ) : null}
-
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, lg: 8 }}>
           {revisable ? (
@@ -265,7 +254,7 @@ function Revision({ id, api, Detalle }) {
                                 }}
                               >
                                 <Typography component="span" variant="body2" sx={{ fontWeight: 700, color: '#6B4A00' }}>
-                                  Punto {n}
+                                  {titulos[n] ? `${n}. ${titulos[n]}` : `Punto ${n}`}
                                 </Typography>
                                 <Typography
                                   component="span"
@@ -390,5 +379,32 @@ function Revision({ id, api, Detalle }) {
         </Box>
       </Dialogo>
     </>
+  );
+}
+
+/** El reenvío (ENVIADO desde OBSERVADO) más reciente después de la observación dada, o null. */
+function reenvioDe(historial, obs) {
+  if (!obs) return null;
+  return (
+    [...(historial ?? [])]
+      .filter((h) => h.estatusNuevo === 'ENVIADO' && h.estatusAnterior === 'OBSERVADO' && h.fecha >= obs.fecha)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))[0] ?? null
+  );
+}
+
+/** Texto del aviso "Es un reenvío" (null si el registro no se puede revisar o nunca se regresó). */
+function textoReenvio(detalle) {
+  if (!detalle || !sePuedeRevisar(detalle.registro.estatus)) return null;
+  const obs = [...(detalle.historial ?? [])].reverse().find((h) => h.estatusNuevo === 'OBSERVADO');
+  if (!obs) return null;
+  const { total } = separar(obs.comentario);
+  if (!total) {
+    const pedido = obs.comentario ?? 'Sin comentario';
+    return `Es un reenvío. Antes se pidió: «${pedido.length > 90 ? `${pedido.slice(0, 90)}…` : pedido}».`;
+  }
+  const respondidos = separar(reenvioDe(detalle.historial, obs)?.comentario).total;
+  return (
+    `Es un reenvío: revisa ${total === 1 ? 'la observación' : `las ${total} observaciones`} en «Observar».` +
+    (respondidos ? ` La capturista respondió en ${respondidos === 1 ? '1 punto' : `${respondidos} puntos`}.` : '')
   );
 }

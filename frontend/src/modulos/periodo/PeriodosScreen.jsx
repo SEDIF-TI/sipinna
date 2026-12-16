@@ -16,10 +16,11 @@ import { periodosApi } from './api';
 import { seguimientoApi } from '../proespinna/api';
 import { seguimientoEspecialApi } from '../especial/api';
 import { useAvisar } from '../../comun/avisos/Avisos';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 const MESES = ['enero a marzo', 'abril a junio', 'julio a septiembre', 'octubre a diciembre'];
 
-// Solo la Secretaría Ejecutiva (superadmin) abre y cierra trimestres de captura.
+// El administrador y el superadministrador abren y cierran trimestres de captura (permiso GESTIONAR_PERIODOS).
 export default function PeriodosScreen() {
   const { token } = useSesion();
   const [periodos, setPeriodos] = useState([]);
@@ -108,6 +109,22 @@ export default function PeriodosScreen() {
     },
   ];
 
+  // Avisos al entrar (antes eran letreros fijos). «Sin trimestre abierto» sale en cada visita.
+  useAvisoDePantalla(
+    !cargando && abiertos.length > 0 && `Abierto para captura: ${abiertos.map((p) => p.etiqueta).join(', ')}.`,
+    {
+      tipo: 'exito',
+    },
+  );
+  useAvisoDePantalla(
+    !cargando && !abiertos.length && 'No hay ningún trimestre abierto: nadie puede capturar en este momento.',
+    {
+      tipo: 'advertencia',
+      importante: true,
+    },
+  );
+  useAvisoDePantalla(error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Encabezado
@@ -125,15 +142,6 @@ export default function PeriodosScreen() {
           </Button>
         }
       />
-
-      {!cargando ? (
-        abiertos.length ? (
-          <Alert severity="success">Abierto para captura: {abiertos.map((p) => p.etiqueta).join(', ')}.</Alert>
-        ) : (
-          <Alert severity="warning">No hay ningún trimestre abierto: nadie puede capturar en este momento.</Alert>
-        )
-      ) : null}
-      {error ? <Alert severity="error">{error}</Alert> : null}
 
       {cargando ? (
         <Cargando />

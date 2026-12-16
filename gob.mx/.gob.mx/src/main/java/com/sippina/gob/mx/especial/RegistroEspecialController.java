@@ -1,5 +1,6 @@
 package com.sippina.gob.mx.especial;
 
+import com.sippina.gob.mx.comun.EnvioRequest;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.PaginaResponse;
 import jakarta.validation.Valid;
@@ -66,7 +67,9 @@ public class RegistroEspecialController {
     }
 
     @PostMapping("/{id}/enviar")
-    public RegistroEspecialResponse enviar(@PathVariable Long id, Authentication auth) {
-        return registroService.enviar(id, auth.getName());
+    public RegistroEspecialResponse enviar(@PathVariable Long id,
+                                           @Valid @RequestBody(required = false) EnvioRequest datos,
+                                           Authentication auth) {
+        return registroService.enviar(id, auth.getName(), datos);
     }
 }

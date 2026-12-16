@@ -9,6 +9,7 @@ import com.sippina.gob.mx.catalogo.Municipio;
 import com.sippina.gob.mx.catalogo.MunicipioRepository;
 import com.sippina.gob.mx.catalogo.Objetivo;
 import com.sippina.gob.mx.comun.Cobertura;
+import com.sippina.gob.mx.comun.EnvioRequest;
 import com.sippina.gob.mx.comun.EstatusRegistro;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.ItemCatalogo;
@@ -133,6 +134,11 @@ public class RegistroProespinnaService {
 
     @Transactional
     public RegistroProespinnaResponse enviar(Long id, String username) {
+        return enviar(id, username, null);
+    }
+
+    @Transactional
+    public RegistroProespinnaResponse enviar(Long id, String username, EnvioRequest datos) {
         Usuario u = usuario(username);
         RegistroProespinna r = buscarPropio(id, u);
         exigirEditable(r);
@@ -144,8 +150,7 @@ public class RegistroProespinnaService {
         validarCompleto(r);
         r.setEstatus(EstatusRegistro.ENVIADO);
         r.setFechaEnvio(LocalDateTime.now());
-        historialService.registrar(r, anterior, EstatusRegistro.ENVIADO,
-                anterior == EstatusRegistro.OBSERVADO ? "Reenviado con correcciones" : "Enviado a revisión", u);
+        historialService.registrar(r, anterior, EstatusRegistro.ENVIADO, EnvioRequest.comentarioDe(anterior, datos), u);
         auditoriaService.registrar(username, anterior == EstatusRegistro.OBSERVADO ? "REGISTRO_REENVIADO" : "REGISTRO_ENVIADO",
                 "PROESPINNA #" + r.getId());
         return aRespuesta(r);

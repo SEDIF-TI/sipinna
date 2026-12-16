@@ -25,6 +25,7 @@ import { useSesion } from '../auth/AuthContext';
 import { nombreDelRol, ROLES } from '../auth/roles';
 import { adminApi } from './api';
 import { useAvisar } from '../../comun/avisos/Avisos';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 export default function UsuariosTab() {
   const { token, usuario: yo } = useSesion();
@@ -137,6 +138,8 @@ export default function UsuariosTab() {
     },
   ];
 
+  useAvisoDePantalla(error ?? lista.error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
@@ -176,7 +179,6 @@ export default function UsuariosTab() {
           ]}
         />
       </Stack>
-      {error || lista.error ? <Alert severity="error">{error ?? lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (
         <Cargando />

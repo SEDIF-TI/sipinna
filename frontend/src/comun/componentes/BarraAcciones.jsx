@@ -86,11 +86,7 @@ export default function BarraAcciones({
         }}
       >
         {estado}
-        {editable && !extra ? (
-          <Box component="span" sx={{ display: { xs: 'none', md: 'inline' }, ml: estado ? 1.5 : 0, opacity: 0.75 }}>
-            Ctrl+S guarda · Ctrl+Enter envía
-          </Box>
-        ) : null}
+        {/* Los atajos (Ctrl+S guarda, Ctrl+Enter envía) siguen funcionando; ya no se anuncian aquí. */}
       </Typography>
       <Button onClick={onVolver} sx={{ flex: { xs: editable ? '0 0 auto' : 1, sm: 'none' } }}>
         {editable ? 'Cancelar' : 'Volver'}

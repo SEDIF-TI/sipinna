@@ -4,6 +4,7 @@ import { Badge, Box, Button, IconButton, Popover, Stack, Typography } from '@mui
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded';
 import { ALTO_PIE } from '../layout';
@@ -17,14 +18,17 @@ import { ALTO_PIE } from '../layout';
  *   y se pausan mientras el mouse está encima.
  * - error: NO se van solos; llevan ✕, porque ahí el usuario tiene que hacer algo.
  * - Todos quedan en el historial de la campana, para que nada se pierda si la gota ya se fue.
- * Lo que describe un ESTADO (periodo abierto, sin secretaría…) no es aviso: se queda fijo en la pantalla.
+ * - advertencia: como info, pero en ámbar (algo impide trabajar o hay que revisarlo).
+ * - Avisos de pantalla (`useAvisoDePantalla`): lo que antes era un letrero fijo (periodo abierto, sin secretaría…)
+ *   sale como gota al entrar a la pantalla. Los `importante` salen en CADA visita; los demás, solo la primera vez
+ *   en esta cuenta y este equipo. En la campana no se repiten: el de la visita nueva reemplaza al anterior.
  * - Cada cuenta tiene su propio historial (`dueno`): si en la misma pestaña sale el admin y entra
  *   un capturista, el capturista no ve los avisos del admin.
  * - `importante`: avisos que llegan solos (aprobaron o regresaron un registro, se abrió un periodo). Quedan
  *   "sin leer" (punto y número en la campana) hasta que se marcan. Los de tus propias acciones
  *   ("Se guardó…") nacen leídos: ya viste la gota.
  *
- * @typedef {'exito' | 'info' | 'error'} TipoAviso
+ * @typedef {'exito' | 'info' | 'advertencia' | 'error'} TipoAviso
  * @typedef {{ texto: string, ruta: string }} AccionAviso
  * @typedef {{ id: string, texto: string, tipo: TipoAviso, accion?: AccionAviso, grupo?: string, hora: string,
  *             leido: boolean }} Aviso
@@ -33,6 +37,7 @@ import { ALTO_PIE } from '../layout';
 const TIPOS = {
   exito: { Icono: CheckCircleOutlineRounded, color: 'success.main' },
   info: { Icono: InfoOutlined, color: 'info.main' },
+  advertencia: { Icono: WarningAmberRounded, color: 'warning.main' },
   error: { Icono: ErrorOutlineRounded, color: 'error.main' },
 };
 const CLAVE_HISTORIAL = 'sipinna.avisos';
@@ -51,7 +56,6 @@ const SOLO_LECTOR = {
 const claveDe = (dueno) => `${CLAVE_HISTORIAL}.${dueno ?? 'sin-sesion'}`;
 const MAXIMO_HISTORIAL = 30;
 const duracionDe = (texto) => Math.min(10000, 3500 + texto.length * 60);
-
 // El historial se guarda por cuenta en este equipo (localStorage): sobrevive a cerrar el navegador.
 const leerHistorial = (dueno) => {
   try {
@@ -82,8 +86,9 @@ export function AvisosProvider({ dueno, children }) {
    * avisar('Borrador guardado') · avisar('No se pudo guardar', { tipo: 'error' })
    * `grupo`: un aviso nuevo del mismo grupo reemplaza a los que siguen en la fila (ej. 'periodo':
    * si se abre el periodo, ya no tiene caso mostrar el "No hay un periodo abierto" que esperaba turno).
+   * `unico`: en la campana también reemplaza al anterior del mismo grupo (avisos de pantalla).
    */
-  const avisar = useCallback((texto, { tipo = 'exito', accion, grupo, importante = false } = {}) => {
+  const avisar = useCallback((texto, { tipo = 'exito', accion, grupo, importante = false, unico = false } = {}) => {
     const aviso = {
       // Único aunque se recargue la página (el historial guarda ids de antes).
       id: `${Date.now()}-${++contador}`,
@@ -94,18 +99,22 @@ export function AvisosProvider({ dueno, children }) {
       hora: new Date().toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
       leido: !importante,
     };
-    setHistorial((h) => [aviso, ...h].slice(0, MAXIMO_HISTORIAL));
+    setHistorial((h) =>
+      [aviso, ...(unico && grupo ? h.filter((a) => a.grupo !== grupo) : h)].slice(0, MAXIMO_HISTORIAL),
+    );
     setCola((c) => [...(grupo ? c.filter((x) => x.grupo !== grupo) : c), aviso]);
   }, []);
 
   const quitarActual = useCallback(() => setCola((c) => c.slice(1)), []);
+  /** Saca de la fila los avisos de un grupo (al salir de la pantalla que los mostró). */
+  const retirar = useCallback((grupo) => setCola((c) => c.filter((x) => x.grupo !== grupo)), []);
 
   const marcarLeido = useCallback(
     (id) => setHistorial((h) => h.map((a) => (id == null || a.id === id ? { ...a, leido: true } : a))),
     [],
   );
   const limpiar = useCallback(() => setHistorial([]), []);
-  const valor = { avisar, historial, noLeidos, marcarLeido, limpiar };
+  const valor = { avisar, retirar, dueno, historial, noLeidos, marcarLeido, limpiar };
   return (
     <AvisosContext.Provider value={valor}>
       {children}
@@ -119,6 +128,13 @@ export function useAvisar() {
   const ctx = useContext(AvisosContext);
   if (!ctx) throw new Error('useAvisar debe usarse dentro de <AvisosProvider>');
   return ctx.avisar;
+}
+
+/** Lo usa useAvisoDePantalla (en su propio archivo). */
+export function useAvisosContexto() {
+  const ctx = useContext(AvisosContext);
+  if (!ctx) throw new Error('useAvisoDePantalla debe usarse dentro de <AvisosProvider>');
+  return ctx;
 }
 
 /** La gota: un círculo cae, se estira con el texto, espera y regresa por donde vino. */

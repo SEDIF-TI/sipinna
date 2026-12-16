@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Alert, Box, Button, Card, CardContent, LinearProgress, Stack, Tab, Tabs } from '@mui/material';
+import { Box, Button, Card, CardContent, LinearProgress, Stack, Tab, Tabs } from '@mui/material';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import Cargando from '../../comun/componentes/Cargando';
@@ -16,6 +16,7 @@ import { periodosApi } from '../periodo/api';
 import { reporteApi } from './api';
 import ReporteEspecial from './ReporteEspecial';
 import ReporteProespinna from './ReporteProespinna';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 // Lo que cambia entre programas: qué endpoint pedir, cuál Excel bajar, qué catálogo filtra
 // y cómo saber si el reporte vino vacío.
@@ -135,6 +136,11 @@ export default function ReportesScreen() {
 
   const { Cuerpo } = config;
 
+  useAvisoDePantalla(
+    filtros.alcance === 'enviados' && 'Estos totales incluyen registros por revisar y observados: pueden cambiar.',
+  );
+  useAvisoDePantalla(error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Encabezado
@@ -208,10 +214,6 @@ export default function ReportesScreen() {
         {cargando && actual ? <LinearProgress /> : null}
       </Card>
 
-      {filtros.alcance === 'enviados' ? (
-        <Alert severity="info">Estos totales incluyen registros por revisar y observados: pueden cambiar.</Alert>
-      ) : null}
-      {error ? <Alert severity="error">{error}</Alert> : null}
       {!actual && !error ? <Cargando /> : null}
 
       {actual && vacio ? (

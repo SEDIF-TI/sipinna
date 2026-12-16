@@ -34,7 +34,7 @@ export default function SelectorVarios({ etiqueta, items, seleccionados, onCambi
       renderInput={(p) => (
         <TextField
           {...p}
-          label={`${etiqueta} (${elegidos.length})`}
+          label={etiqueta}
           placeholder={deshabilitado ? '' : `Escribe para buscar entre ${items.length}`}
           error={!!error}
           helperText={error ?? ayuda}

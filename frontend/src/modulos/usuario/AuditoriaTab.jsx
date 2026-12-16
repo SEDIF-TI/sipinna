@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, Chip, Stack, TextField, Typography } from '@mui/material';
+import { Button, Chip, Stack, TextField, Typography } from '@mui/material';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import { formatearFecha } from '../../comun/fechas';
 import CampoFecha from '../../comun/componentes/CampoFecha';
@@ -11,6 +11,7 @@ import Tabla from '../../comun/componentes/Tabla';
 import { useDiferido, usePaginado } from '../../comun/hooks/usePaginado';
 import { useSesion } from '../auth/AuthContext';
 import { adminApi } from './api';
+import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
 const TONOS = {
   neutro: ['#EEEEF2', '#45455A'],
@@ -106,6 +107,8 @@ export default function AuditoriaTab() {
     { titulo: 'IP', render: (e) => mostrarIp(e.ip) },
   ];
 
+  useAvisoDePantalla(lista.error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2, alignItems: 'flex-start' }}>
@@ -119,8 +122,9 @@ export default function AuditoriaTab() {
         />
         <Selector etiqueta="Acción" todos="Todas" opciones={OPCIONES_ACCION} valor={accion} onCambiar={setAccion} />
         <Stack direction="row" spacing={2} sx={{ flex: '1 1 320px' }}>
-          <CampoFecha etiqueta="Desde" valor={desde} onCambiar={setDesde} />
+          <CampoFecha chico etiqueta="Desde" valor={desde} onCambiar={setDesde} />
           <CampoFecha
+            chico
             etiqueta="Hasta"
             valor={hasta}
             onCambiar={setHasta}
@@ -134,8 +138,6 @@ export default function AuditoriaTab() {
           <Button onClick={limpiar}>Limpiar filtros</Button>
         </Stack>
       ) : null}
-
-      {lista.error ? <Alert severity="error">{lista.error}</Alert> : null}
 
       {lista.primeraCarga ? (
         <Cargando />

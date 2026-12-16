@@ -5,12 +5,10 @@ import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
-import { ROLES } from '../modulos/auth/roles';
 
 /**
  * Opciones del menú. `modulo` es lo que manda el backend en GET /api/panel/menu
- * según los permisos del usuario. 'periodos' no viene ahí: el backend lo protege
- * por rol (SUPERADMINISTRADOR), así que se agrega aquí según el rol.
+ * según los permisos del usuario ('periodos' = GESTIONAR_PERIODOS: administrador y superadministrador).
  * `grupo: 'admin'` = va dentro del desplegable "Administración" del encabezado.
  * `oculto: true` = no sale en el encabezado (su lista vive en el Inicio), pero sigue dando permiso a sus pantallas.
  */
@@ -24,7 +22,7 @@ export const MENU = [
     ruta: '/periodos',
     titulo: 'Periodos',
     Icono: CalendarMonthOutlined,
-    rol: ROLES.SUPERADMINISTRADOR,
+    modulo: 'periodos',
     grupo: 'admin',
     descripcion: 'Abre y cierra los trimestres de captura',
   },

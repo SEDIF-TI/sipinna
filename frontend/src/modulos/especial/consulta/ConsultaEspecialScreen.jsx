@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Button, Stack, TextField, Typography } from '@mui/material';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
 import { todasLasPaginas } from '../../../comun/api/pagina';
 import { ESTATUS } from '../../../comun/estatus';
@@ -16,6 +16,7 @@ import FiltrosEnFila from '../../../comun/componentes/FiltrosEnFila';
 import Tabla, { DosLineas } from '../../../comun/componentes/Tabla';
 import { useSesion } from '../../auth/AuthContext';
 import { especialApi, seguimientoEspecialApi } from '../api';
+import useAvisoDePantalla from '../../../comun/avisos/useAvisoDePantalla';
 
 const SIN_FILTROS = { texto: '', secretaria: '', periodo: '', estrategia: '', municipio: '', estatus: '' };
 
@@ -126,6 +127,14 @@ export default function ConsultaEspecialScreen() {
     },
   ];
 
+  useAvisoDePantalla(
+    !puedeVer && 'Tu cuenta no tiene una secretaría asignada, por eso no hay registros que consultar.',
+    {
+      importante: true,
+    },
+  );
+  useAvisoDePantalla(error, { tipo: 'error', importante: true });
+
   return (
     <>
       <Encabezado
@@ -137,12 +146,6 @@ export default function ConsultaEspecialScreen() {
         }
       />
       <PestanasPrograma base="/consulta" actual="especial" />
-      {!puedeVer ? (
-        <Alert severity="info">
-          Tu cuenta no tiene una secretaría asignada, por eso no hay registros que consultar.
-        </Alert>
-      ) : null}
-      {error ? <Alert severity="error">{error}</Alert> : null}
       {puedeVer && !registros && !error ? <Cargando /> : null}
 
       {registros ? (

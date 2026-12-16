@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Alert, AlertTitle, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import { ApiError } from '../../../comun/api/client';
 import { esEditable } from '../../../comun/estatus';
 import { nombreMes } from '../../../comun/fechas';
@@ -20,11 +20,12 @@ import { mesesDelTrimestre } from '../../proespinna/api';
 import { beneficiariosVacios, especialApi, totalEdades } from '../api';
 import TablaEdades from '../TablaEdades';
 import { useAvisar } from '../../../comun/avisos/Avisos';
+import useAvisoDePantalla from '../../../comun/avisos/useAvisoDePantalla';
 import { claveCopia, useProtegerCaptura } from '../../../comun/hooks/useProtegerCaptura';
 import { AvisoCopia, DialogoSalir } from '../../../comun/componentes/ProteccionCaptura';
 import BarraAcciones from '../../../comun/componentes/BarraAcciones';
 import { NavegadorCorrecciones } from '../../../comun/componentes/ObservacionSeccion';
-import { ObservacionesContext, useCorreccion } from '../../../comun/observaciones';
+import { MAX_COMENTARIO, ObservacionesContext, textoRespuesta, useCorreccion } from '../../../comun/observaciones';
 import {
   avisoFechasFueraDelMes,
   FECHA_MAXIMA,
@@ -139,12 +140,13 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
   const esReenvio = registro?.estatus === 'OBSERVADO';
   const registroId = registro?.id;
 
-  // Observaciones por punto que dejó el administrador (si lo regresó): pastilla «Ver corrección» en cada
+  // Observaciones por punto que dejó el administrador (si lo regresó): pastilla «Ver observación» en cada
   // punto observado y aviso en la barra de botones.
   const textoObservacion = esReenvio ? (registro.observacion ?? '') : '';
   const { contexto: corrigiendo } = useCorreccion({
     activo: esReenvio && editable,
     texto: textoObservacion,
+    historial,
     clave: `sipinna.atendidas.${cuenta}.especial.${registroId}`,
   });
 
@@ -241,6 +243,25 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
   }, [catalogos.periodos, inicial]);
 
   const sinPeriodo = editable && !periodos.some((p) => p.abierto);
+
+  // Avisos al entrar (antes eran letreros fijos). Los importantes salen en cada visita.
+  useAvisoDePantalla(
+    !editable && 'Este registro ya se envió y no se puede modificar. Solo se edita si lo regresan con observaciones.',
+    {
+      clave: 'captura:enviado',
+    },
+  );
+  useAvisoDePantalla(sinPeriodo && 'No hay ningún periodo de captura abierto, así que no se puede guardar ni enviar.', {
+    tipo: 'advertencia',
+    importante: true,
+  });
+  // Comentario sin puntos (registros regresados antes de las observaciones por punto): se muestra completo.
+  useAvisoDePantalla(
+    esReenvio &&
+      !corrigiendo &&
+      `El administrador pidió correcciones: ${registro.observacion ? `«${registro.observacion}» ` : ''}Corrige el registro y vuelve a enviarlo a revisión.`,
+    { tipo: 'advertencia', importante: true },
+  );
   const periodo = periodos.find((p) => p.id === periodoId) ?? null;
   const meses = periodo ? mesesDelTrimestre(periodo.trimestre) : [];
   const estrategia = catalogos.estrategias.find((e) => e.id === estrategiaId) ?? null;
@@ -343,16 +364,25 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
     }
   };
 
+  const respondidas = corrigiendo ? corrigiendo.orden.filter((n) => corrigiendo.respuestas[n]?.length).length : 0;
+
   const enviar = async () => {
     const cuerpo = validar(true);
     if (!cuerpo) {
       setConfirmarEnvio(false);
       return;
     }
+    // Lo que la capturista contestó a cada observación (si lo regresaron y escribió algo).
+    const respuesta = textoRespuesta(corrigiendo);
+    if (respuesta.length > MAX_COMENTARIO) {
+      setConfirmarEnvio(false);
+      setErrorGeneral(`Tus respuestas pasan de ${MAX_COMENTARIO} caracteres (${respuesta.length}). Acórtalas.`);
+      return;
+    }
     setGuardando('envio');
     try {
       const r = await persistir(cuerpo);
-      await especialApi.enviar(token, r.id);
+      await especialApi.enviar(token, r.id, respuesta || undefined);
       onVolver(`Se ${esReenvio ? 'reenvió' : 'envió'} «${r.nombreActividad}» a revisión.`);
     } catch (e) {
       setConfirmarEnvio(false);
@@ -373,24 +403,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
         accion={registro ? <ChipEstatus estatus={registro.estatus} /> : null}
       />
 
-      {!editable ? (
-        <Alert severity="info">
-          Este registro ya se envió y no se puede modificar. Solo se edita si lo regresan con observaciones.
-        </Alert>
-      ) : null}
       <AvisoCopia copia={copia} onRecuperar={recuperar} onDescartar={descartarCopia} />
-      {sinPeriodo ? (
-        <Alert severity="warning">
-          No hay ningún periodo de captura abierto, así que no se puede guardar ni enviar.
-        </Alert>
-      ) : null}
-      {/* Comentario sin puntos (registros regresados antes de este cambio): se muestra completo. */}
-      {esReenvio && !corrigiendo ? (
-        <Alert severity="error">
-          <AlertTitle>El administrador pidió correcciones</AlertTitle>
-          {registro.observacion ? `«${registro.observacion}» ` : ''}Corrige el registro y vuelve a enviarlo a revisión.
-        </Alert>
-      ) : null}
 
       <Bloque titulo="1. Periodo">
         <Opciones
@@ -655,6 +668,11 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
           Ya no podrás editarlo, a menos que te lo regresen con observaciones. Total de NNA beneficiados: <b>{total}</b>
           .
         </Typography>
+        {respondidas ? (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            Se enviarán tus respuestas a {respondidas === 1 ? '1 observación' : `${respondidas} observaciones`}.
+          </Typography>
+        ) : null}
       </Dialogo>
     </ObservacionesContext.Provider>
   );

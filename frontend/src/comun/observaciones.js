@@ -70,7 +70,9 @@ export function numeroDe(titulo) {
  * Lo que comparten la pantalla y sus secciones (Bloque). Sin proveedor (Consulta), las secciones se ven igual
  * que siempre.
  * - modo 'revisar' (administrador): obs, anteriores, editando, abrir, guardar, quitar, cancelar, registrarTitulo.
- * - modo 'corregir' (capturista): obs, nombres, general, atendidas, alternar, orden, abierta, abrir, cerrar.
+ * - modo 'revisar' en un reenvío: también `respuestas` (lo que contestó la capturista por punto) e `hilos`.
+ * - modo 'corregir' (capturista): obs, nombres, general, atendidas, alternar, respuestas, responder, borrarRespuesta,
+ *   hilos, orden, abierta, abrir, cerrar.
  */
 export const ObservacionesContext = createContext(null);
 export const useObservaciones = () => useContext(ObservacionesContext);
@@ -116,15 +118,90 @@ export function useAtendidas(clave, texto) {
 }
 
 /**
+ * Mensajes que la capturista escribe en el chat de cada punto mientras corrige (aún sin enviar al backend).
+ * Se guardan en este equipo, como las marcas de los puntos respondidos, y viajan juntos al reenviar
+ * (`textoRespuesta`), en el mismo formato por punto que las observaciones.
+ * @returns {[Record<string, string[]>, (n: string, t: string) => void, (n: string, i: number) => void]}
+ */
+export function useRespuestas(clave, texto) {
+  const [respuestas, setRespuestas] = useState(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem(clave));
+      if (g?.texto !== texto) return {};
+      // Versión anterior: un solo texto por punto.
+      return Object.fromEntries(Object.entries(g.respuestas ?? {}).map(([n, v]) => [n, [].concat(v).filter(Boolean)]));
+    } catch {
+      return {};
+    }
+  });
+  const cambiar = useCallback(
+    (fn) =>
+      setRespuestas((r) => {
+        const nuevas = fn(r);
+        try {
+          localStorage.setItem(clave, JSON.stringify({ texto, respuestas: nuevas }));
+        } catch {
+          // sin almacenamiento los mensajes duran mientras la pantalla esté abierta
+        }
+        return nuevas;
+      }),
+    [clave, texto],
+  );
+  const responder = useCallback((n, t) => cambiar((r) => ({ ...r, [n]: [...(r[n] ?? []), t] })), [cambiar]);
+  const borrar = useCallback(
+    (n, i) => cambiar((r) => ({ ...r, [n]: (r[n] ?? []).filter((_, k) => k !== i) })),
+    [cambiar],
+  );
+  return [respuestas, responder, borrar];
+}
+
+/** Texto que se manda al reenviar: los mensajes de cada punto observado, unidos en su renglón. */
+export function textoRespuesta(ctx) {
+  if (!ctx) return '';
+  const porSeccion = Object.fromEntries(
+    ctx.orden.filter((n) => ctx.respuestas[n]?.length).map((n) => [n, ctx.respuestas[n].join(' · ')]),
+  );
+  return componer({ porSeccion, titulos: ctx.nombres });
+}
+
+/**
+ * Conversación de cada punto, sacada del historial del registro (de lo más viejo a lo más nuevo):
+ * lo que pidió el administrador al regresarlo y lo que contestó la capturista al reenviarlo.
+ * @param {{ estatusAnterior?: string, estatusNuevo: string, comentario?: string, usuario: string, fecha: string }[]} historial
+ * @returns {Record<string, { de: 'admin' | 'capturista', texto: string, usuario: string, fecha: string }[]>}
+ */
+export function hilosDe(historial) {
+  const hilos = {};
+  [...(historial ?? [])]
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .forEach((h) => {
+      const de =
+        h.estatusNuevo === 'OBSERVADO'
+          ? 'admin'
+          : h.estatusNuevo === 'ENVIADO' && h.estatusAnterior === 'OBSERVADO'
+            ? 'capturista'
+            : null;
+      if (!de) return;
+      Object.entries(separar(h.comentario).porSeccion).forEach(([n, texto]) => {
+        (hilos[n] ??= []).push({ de, texto, usuario: h.usuario, fecha: h.fecha });
+      });
+    });
+  return hilos;
+}
+
+/**
  * Todo lo que necesita la capturista para corregir: qué pidió el administrador por punto, cuáles ya marcó,
  * y cuál globo está abierto. Lo usan los dos formularios.
  *
- * @param {{ activo: boolean, texto: string, clave: string }} p  activo = el registro está regresado y se puede editar.
+ * @param {{ activo: boolean, texto: string, clave: string, historial?: object[] | null }} p  activo = el registro está
+ *        regresado y se puede editar; historial = el del registro, para armar el chat de cada punto.
  * @returns {{ contexto: object | null }}  null = no hay observaciones por punto (o no aplica).
  */
-export function useCorreccion({ activo, texto, clave }) {
+export function useCorreccion({ activo, texto, clave, historial }) {
   const observaciones = useMemo(() => separar(texto), [texto]);
   const [atendidas, alternar] = useAtendidas(clave, texto);
+  const [respuestas, responder, borrarRespuesta] = useRespuestas(`${clave}.respuestas`, texto);
+  const hilos = useMemo(() => hilosDe(historial), [historial]);
   const [abierta, setAbierta] = useState(null);
   const orden = Object.keys(observaciones.porSeccion).sort((a, b) => Number(a) - Number(b));
   if (!activo || !orden.length) return { contexto: null };
@@ -136,6 +213,10 @@ export function useCorreccion({ activo, texto, clave }) {
       general: observaciones.general,
       atendidas,
       alternar,
+      respuestas,
+      responder,
+      borrarRespuesta,
+      hilos,
       orden,
       abierta,
       abrir: setAbierta,

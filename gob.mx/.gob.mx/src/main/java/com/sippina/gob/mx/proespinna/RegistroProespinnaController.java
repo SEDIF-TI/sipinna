@@ -1,5 +1,6 @@
 package com.sippina.gob.mx.proespinna;
 
+import com.sippina.gob.mx.comun.EnvioRequest;
 import com.sippina.gob.mx.comun.HistorialItem;
 import com.sippina.gob.mx.comun.PaginaResponse;
 import jakarta.validation.Valid;
@@ -67,9 +68,11 @@ public class RegistroProespinnaController {
         return registroService.historial(id, auth.getName());
     }
 
-    /** Envía un BORRADOR o reenvía un OBSERVADO ya corregido. */
+    /** Envía un BORRADOR o reenvía un OBSERVADO ya corregido (con la respuesta opcional de la capturista). */
     @PostMapping("/{id}/enviar")
-    public RegistroProespinnaResponse enviar(@PathVariable Long id, Authentication auth) {
-        return registroService.enviar(id, auth.getName());
+    public RegistroProespinnaResponse enviar(@PathVariable Long id,
+                                           @Valid @RequestBody(required = false) EnvioRequest datos,
+                                           Authentication auth) {
+        return registroService.enviar(id, auth.getName(), datos);
     }
 }

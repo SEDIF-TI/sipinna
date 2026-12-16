@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Card, CardContent, Stack, Typography } from '@mui/material';
 import { bordeDe, numeroDe, useObservaciones } from '../observaciones';
-import { AccionSeccion, ObservacionSeccion } from './ObservacionSeccion';
+import { AccionSeccion } from './ObservacionSeccion';
 
 /**
  * Tarjeta con título (una sección del formato). Si el título empieza con número ("2. Objetivo…") y la pantalla
@@ -32,7 +32,7 @@ export default function Bloque({ titulo, subtitulo, children }) {
           <Typography variant="h3" component="h2" sx={{ flexGrow: 1 }}>
             {titulo}
           </Typography>
-          {n ? <AccionSeccion n={n} /> : null}
+          {n ? <AccionSeccion n={n} titulo={`${n}. ${nombre}`} /> : null}
         </Stack>
         {subtitulo ? (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -40,7 +40,6 @@ export default function Bloque({ titulo, subtitulo, children }) {
           </Typography>
         ) : null}
         <Stack spacing={2} sx={{ mt: 2 }}>
-          {n ? <ObservacionSeccion n={n} /> : null}
           {children}
         </Stack>
       </CardContent>

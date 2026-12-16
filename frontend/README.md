@@ -36,7 +36,7 @@ src/
     ├── catalogo/        Objetivos, acciones puntuales, municipios, secretarías
     ├── inicio/          Inicio del capturista y del administrador
     ├── proespinna/      Captura, consulta y seguimiento del formato PROESPINNA
-    ├── periodo/         Abrir y cerrar trimestres (superadministrador)
+    ├── periodo/         Abrir y cerrar trimestres (administrador y superadministrador)
     ├── reporte/         Reportes con gráficas y descarga del Excel oficial
     └── usuario/         Usuarios, secretarías y auditoría
 ```

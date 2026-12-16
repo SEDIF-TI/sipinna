@@ -63,7 +63,9 @@ export const especialApi = {
   crear: (token, datos) => api(BASE, { method: 'POST', body: datos, token }),
   editar: (token, id, datos) => api(`${BASE}/${id}`, { method: 'PUT', body: datos, token }),
   eliminar: (token, id) => api(`${BASE}/${id}`, { method: 'DELETE', token }),
-  enviar: (token, id) => api(`${BASE}/${id}/enviar`, { method: 'POST', token }),
+  /** `respuesta`: en un reenvío, lo que la capturista contesta a las observaciones (formato por punto). */
+  enviar: (token, id, respuesta) =>
+    api(`${BASE}/${id}/enviar`, { method: 'POST', token, body: respuesta ? { respuesta } : undefined }),
   historial: (token, id) => api(`${BASE}/${id}/historial`, { token }),
 };
 
