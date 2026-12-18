@@ -643,7 +643,7 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
       {errorGeneral ? <Alert severity="error">{errorGeneral}</Alert> : null}
 
       <BarraAcciones
-        estado={guardado ? `Guardado a las ${guardado}` : registro ? '' : 'Aún no se ha guardado'}
+        estado={guardado ? `Guardado a las ${guardado}` : ''}
         extra={corrigiendo?.general ? <NavegadorCorrecciones /> : null}
         editable={editable}
         onVolver={() => onVolver()}
