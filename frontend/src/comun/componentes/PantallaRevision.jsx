@@ -356,7 +356,7 @@ function Revision({ id, api, Detalle }) {
               Seguir revisando
             </Button>
             <Button color="error" variant="contained" loading={regresando} onClick={regresar}>
-              Regresar
+              Enviar
             </Button>
           </>
         }

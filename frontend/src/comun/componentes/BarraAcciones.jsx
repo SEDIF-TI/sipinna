@@ -110,7 +110,6 @@ export default function BarraAcciones({
             sx={{ flex: { xs: 1, sm: 'none' } }}
           >
             {textoEnviar.replace(' a revisión', '')}
-            <SoloGrande>&nbsp;a revisión</SoloGrande>
           </Button>
         </>
       ) : null}
