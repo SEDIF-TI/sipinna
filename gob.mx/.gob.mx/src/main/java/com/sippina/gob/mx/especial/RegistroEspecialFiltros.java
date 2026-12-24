@@ -34,7 +34,8 @@ public final class RegistroEspecialFiltros {
                 condiciones.add(cb.or(
                         cb.like(cb.lower(root.get("nombreActividad")), patron, '\\'),
                         cb.like(cb.lower(root.get("descripcion")), patron, '\\'),
-                        cb.like(cb.lower(root.get("lineaAccion")), patron, '\\')));
+                        cb.like(cb.lower(root.get("lineaAccion")), patron, '\\'),
+                        cb.like(cb.lower(root.get("poblacionObjetivo")), patron, '\\')));
             }
             return cb.and(condiciones.toArray(new Predicate[0]));
         };

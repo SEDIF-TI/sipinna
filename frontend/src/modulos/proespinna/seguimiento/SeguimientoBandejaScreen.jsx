@@ -160,7 +160,7 @@ export default function SeguimientoBandejaScreen() {
         <TextField
           size="small"
           label="Buscar"
-          placeholder="Nombre, descripción o acción puntual"
+          placeholder="Nombre, descripción, acción puntual o dependencia asociada"
           value={buscar}
           onChange={(e) => setBuscar(e.target.value)}
           sx={{ flex: '2 1 280px' }}

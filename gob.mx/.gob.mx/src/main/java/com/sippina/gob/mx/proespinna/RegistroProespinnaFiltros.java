@@ -29,7 +29,7 @@ public final class RegistroProespinnaFiltros {
     /**
      * @param secretariaId      solo de esa secretaría (mis registros siempre lo manda)
      * @param excluirBorradores la bandeja del revisor nunca ve borradores
-     * @param texto             busca en nombre de la actividad, descripción y acción puntual
+     * @param texto             busca en nombre de la actividad, descripción, acción puntual y dependencia asociada
      */
     public static Specification<RegistroProespinna> de(Long secretariaId, Long periodoId, EstatusRegistro estatus,
                                                        boolean excluirBorradores, String texto) {
@@ -52,7 +52,8 @@ public final class RegistroProespinnaFiltros {
                 condiciones.add(cb.or(
                         cb.like(cb.lower(root.get("nombreActividad")), patron, '\\'),
                         cb.like(cb.lower(root.get("descripcion")), patron, '\\'),
-                        cb.like(cb.lower(root.get("accionPuntual")), patron, '\\')));
+                        cb.like(cb.lower(root.get("accionPuntual")), patron, '\\'),
+                        cb.like(cb.lower(root.get("dependenciaAsociada")), patron, '\\')));
             }
             return cb.and(condiciones.toArray(new Predicate[0]));
         };
