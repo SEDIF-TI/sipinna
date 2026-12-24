@@ -24,3 +24,13 @@ export const periodosApi = {
       token,
     }),
 };
+
+
+/** Prórrogas de un periodo (solo quien gestiona periodos). */
+export const prorrogasApi = {
+  listar: (token, periodoId) => api(`/api/periodos/${periodoId}/prorrogas`, { token }),
+  crear: (token, periodoId, datos) =>
+    api(`/api/periodos/${periodoId}/prorrogas`, { method: 'POST', body: datos, token }),
+  eliminar: (token, periodoId, id) =>
+    api(`/api/periodos/${periodoId}/prorrogas/${id}`, { method: 'DELETE', token }),
+};

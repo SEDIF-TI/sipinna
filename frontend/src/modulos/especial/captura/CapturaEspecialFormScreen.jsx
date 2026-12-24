@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import { ApiError } from '../../../comun/api/client';
 import { esEditable } from '../../../comun/estatus';
-import { nombreMes } from '../../../comun/fechas';
+import { isoADmy, nombreMes } from '../../../comun/fechas';
 import Bloque from '../../../comun/componentes/Bloque';
 import CampoFecha from '../../../comun/componentes/CampoFecha';
 import Cargando from '../../../comun/componentes/Cargando';
@@ -242,7 +242,8 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
     return lista;
   }, [catalogos.periodos, inicial]);
 
-  const sinPeriodo = editable && !periodos.some((p) => p.abierto);
+  const sinPeriodo = editable && !periodos.some((p) => p.abierto || p.viaProrroga);
+  const prorroga = periodos.find((p) => p.viaProrroga);
 
   // Avisos al entrar (antes eran letreros fijos). Los importantes salen en cada visita.
   useAvisoDePantalla(
@@ -250,6 +251,11 @@ function Formulario({ registro: inicial, catalogos, secretaria, cuenta, onVolver
     {
       clave: 'captura:enviado',
     },
+  );
+  useAvisoDePantalla(
+    prorroga &&
+      `Tienes prórroga para capturar ${prorroga.etiqueta} hasta el ${isoADmy(prorroga.prorrogaHasta)}, aunque el trimestre esté cerrado.`,
+    { tipo: 'exito', importante: true },
   );
   useAvisoDePantalla(sinPeriodo && 'No hay ningún periodo de captura abierto, así que no se puede guardar ni enviar.', {
     tipo: 'advertencia',

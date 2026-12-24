@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import { ApiError } from '../../comun/api/client';
@@ -12,7 +12,8 @@ import { Pastilla } from '../../comun/componentes/Estatus';
 import Opciones from '../../comun/componentes/Opciones';
 import Tabla from '../../comun/componentes/Tabla';
 import { useSesion } from '../auth/AuthContext';
-import { periodosApi } from './api';
+import { periodosApi, prorrogasApi } from './api';
+import { catalogoApi } from '../catalogo/api';
 import { seguimientoApi } from '../proespinna/api';
 import { seguimientoEspecialApi } from '../especial/api';
 import { useAvisar } from '../../comun/avisos/Avisos';
@@ -31,6 +32,7 @@ export default function PeriodosScreen() {
   // Periodo por abrir o cerrar: { periodo, abrir, pendientes } (pendientes = borradores sin enviar).
   const [confirmar, setConfirmar] = useState(null);
   const [cambiando, setCambiando] = useState(null);
+  const [prorrogaDe, setProrrogaDe] = useState(null);
 
   const cargar = useCallback(
     () =>
@@ -90,8 +92,12 @@ export default function PeriodosScreen() {
     {
       titulo: 'Acciones',
       alinear: 'right',
-      render: (p) =>
-        p.abierto ? (
+      render: (p) => (
+        <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
+          <Button size="small" onClick={() => setProrrogaDe(p)}>
+            Prórroga
+          </Button>
+          {p.abierto ? (
           <Button size="small" variant="outlined" color="error" onClick={() => pedirConfirmacion(p, false)}>
             Cerrar
           </Button>
@@ -105,7 +111,9 @@ export default function PeriodosScreen() {
           >
             Abrir
           </Button>
-        ),
+          )}
+        </Stack>
+      ),
     },
   ];
 
@@ -171,6 +179,10 @@ export default function PeriodosScreen() {
             await cargar();
           }}
         />
+      ) : null}
+
+      {prorrogaDe ? (
+        <DialogoProrroga periodo={prorrogaDe} onCerrar={() => setProrrogaDe(null)} onCambio={cargar} />
       ) : null}
 
       <Dialogo
@@ -297,6 +309,159 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
         ]}
       />
       {errorGeneral ? <Alert severity="error">{errorGeneral}</Alert> : null}
+    </Dialogo>
+  );
+}
+
+function DialogoProrroga({ periodo, onCerrar, onCambio }) {
+  const { token } = useSesion();
+  const avisar = useAvisar();
+  const [prorrogas, setProrrogas] = useState([]);
+  const [secretarias, setSecretarias] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [paraTodas, setParaTodas] = useState(true);
+  const [elegidas, setElegidas] = useState([]);
+  const [fechaLimite, setFechaLimite] = useState('');
+  const [error, setError] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const [quitando, setQuitando] = useState(null);
+
+  const cargar = useCallback(() => {
+    setCargando(true);
+    Promise.all([prorrogasApi.listar(token, periodo.id), catalogoApi.secretarias(token)])
+      .then(([pr, sec]) => {
+        setProrrogas(pr);
+        setSecretarias(sec);
+        setError(null);
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setCargando(false));
+  }, [token, periodo.id]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const alternar = (id) => setElegidas((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
+
+  const agregar = async () => {
+    if (!fechaLimite) {
+      setError('Elige una fecha límite.');
+      return;
+    }
+    if (!paraTodas && elegidas.length === 0) {
+      setError('Elige al menos una secretaría o marca «Todas».');
+      return;
+    }
+    setError(null);
+    setGuardando(true);
+    try {
+      await prorrogasApi.crear(token, periodo.id, { fechaLimite, paraTodas, secretariaIds: paraTodas ? [] : elegidas });
+      avisar('Prórroga agregada.');
+      setElegidas([]);
+      setFechaLimite('');
+      await cargar();
+      onCambio?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const quitar = async (id) => {
+    setQuitando(id);
+    try {
+      await prorrogasApi.eliminar(token, periodo.id, id);
+      await cargar();
+      onCambio?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setQuitando(null);
+    }
+  };
+
+  const hoy = new Date().toISOString().slice(0, 10);
+
+  return (
+    <Dialogo
+      abierto
+      titulo={`Prórroga — ${periodo.etiqueta}`}
+      onCerrar={onCerrar}
+      acciones={<Button onClick={onCerrar}>Cerrar</Button>}
+    >
+      <Typography variant="body2" color="text.secondary">
+        Deja que una secretaría (o todas) siga capturando este trimestre aunque esté cerrado, hasta la fecha que elijas.
+      </Typography>
+
+      {cargando ? (
+        <Cargando />
+      ) : prorrogas.length ? (
+        <Stack spacing={1}>
+          <Typography variant="overline" sx={{ fontWeight: 600 }}>
+            Prórrogas actuales
+          </Typography>
+          {prorrogas.map((p) => (
+            <Stack key={p.id} direction="row" sx={{ alignItems: 'center', gap: 1, justifyContent: 'space-between' }}>
+              <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2">{p.secretaria}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  · hasta {isoADmy(p.fechaLimite)}
+                </Typography>
+                <Pastilla texto={p.vigente ? 'Vigente' : 'Vencida'} tono={p.vigente ? 'verde' : 'gris'} />
+              </Stack>
+              <Button size="small" color="error" loading={quitando === p.id} onClick={() => quitar(p.id)}>
+                Quitar
+              </Button>
+            </Stack>
+          ))}
+        </Stack>
+      ) : (
+        <Typography variant="body2" color="text.secondary">
+          Este periodo no tiene prórrogas.
+        </Typography>
+      )}
+
+      <Stack spacing={2}>
+        <Typography variant="overline" sx={{ fontWeight: 600 }}>
+          Agregar prórroga
+        </Typography>
+        <Opciones
+          etiqueta="¿A quién aplica?"
+          valor={paraTodas ? 'todas' : 'elegir'}
+          onCambiar={(v) => setParaTodas(v === 'todas')}
+          opciones={[
+            { valor: 'todas', texto: 'Todas las secretarías' },
+            { valor: 'elegir', texto: 'Elegir secretarías' },
+          ]}
+        />
+        {!paraTodas ? (
+          <Stack
+            sx={{ maxHeight: 220, overflowY: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1 }}
+          >
+            {secretarias.map((sec) => (
+              <FormControlLabel
+                key={sec.id}
+                control={<Checkbox size="small" checked={elegidas.includes(sec.id)} onChange={() => alternar(sec.id)} />}
+                label={sec.nombre}
+              />
+            ))}
+          </Stack>
+        ) : null}
+        <TextField
+          label="Fecha límite"
+          type="date"
+          value={fechaLimite}
+          onChange={(e) => setFechaLimite(e.target.value)}
+          slotProps={{ htmlInput: { min: hoy }, inputLabel: { shrink: true } }}
+          sx={{ maxWidth: 200 }}
+        />
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <Button variant="contained" loading={guardando} onClick={agregar} sx={{ alignSelf: 'flex-start' }}>
+          Agregar prórroga
+        </Button>
+      </Stack>
     </Dialogo>
   );
 }
