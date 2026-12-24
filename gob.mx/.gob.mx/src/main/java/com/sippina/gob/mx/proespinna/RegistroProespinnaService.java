@@ -21,6 +21,7 @@ import com.sippina.gob.mx.comun.PaginaResponse;
 import com.sippina.gob.mx.comun.Paginacion;
 import com.sippina.gob.mx.periodo.PeriodoCaptura;
 import com.sippina.gob.mx.periodo.PeriodoService;
+import com.sippina.gob.mx.periodo.ProrrogaService;
 import com.sippina.gob.mx.secretaria.Secretaria;
 import com.sippina.gob.mx.secretaria.SecretariaRepository;
 import com.sippina.gob.mx.usuario.Usuario;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -50,6 +52,7 @@ public class RegistroProespinnaService {
     private final EstrategiaRepository estrategiaRepository;
     private final MunicipioRepository municipioRepository;
     private final PeriodoService periodoService;
+    private final ProrrogaService prorrogaService;
     private final AuditoriaService auditoriaService;
     private final HistorialRegistroService historialService;
     private final AccionPuntualRepository accionPuntualRepository;
@@ -60,6 +63,7 @@ public class RegistroProespinnaService {
                                      EstrategiaRepository estrategiaRepository,
                                      MunicipioRepository municipioRepository,
                                      PeriodoService periodoService,
+                                     ProrrogaService prorrogaService,
                                      AuditoriaService auditoriaService,
                                      HistorialRegistroService historialService,
                                      AccionPuntualRepository accionPuntualRepository,
@@ -69,6 +73,7 @@ public class RegistroProespinnaService {
         this.estrategiaRepository = estrategiaRepository;
         this.municipioRepository = municipioRepository;
         this.periodoService = periodoService;
+        this.prorrogaService = prorrogaService;
         this.auditoriaService = auditoriaService;
         this.historialService = historialService;
         this.accionPuntualRepository = accionPuntualRepository;
@@ -144,7 +149,9 @@ public class RegistroProespinnaService {
         exigirEditable(r);
         EstatusRegistro anterior = r.getEstatus();
         // Una corrección pedida por la Ejecutiva se puede reenviar aunque el trimestre ya esté cerrado
-        if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()) {
+        if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()
+                && !prorrogaService.vigente(r.getPeriodo().getId(),
+                        r.getSecretaria() == null ? null : r.getSecretaria().getId(), LocalDate.now())) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
         validarCompleto(r);
@@ -170,7 +177,9 @@ public class RegistroProespinnaService {
         // Al corregir un registro OBSERVADO se permite su mismo periodo aunque ya esté cerrado
         boolean correccionMismoPeriodo = r.getEstatus() == EstatusRegistro.OBSERVADO
                 && r.getPeriodo() != null && Objects.equals(r.getPeriodo().getId(), periodo.getId());
-        if (!periodo.isAbierto() && !correccionMismoPeriodo) {
+        if (!periodo.isAbierto() && !correccionMismoPeriodo
+                && !prorrogaService.vigente(periodo.getId(),
+                        r.getSecretaria() == null ? null : r.getSecretaria().getId(), LocalDate.now())) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
         AccionPuntual accion = d.accionPuntualId() == null ? null

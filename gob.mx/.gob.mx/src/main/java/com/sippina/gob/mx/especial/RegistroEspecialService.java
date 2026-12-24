@@ -16,6 +16,7 @@ import com.sippina.gob.mx.comun.PaginaResponse;
 import com.sippina.gob.mx.comun.Paginacion;
 import com.sippina.gob.mx.periodo.PeriodoCaptura;
 import com.sippina.gob.mx.periodo.PeriodoService;
+import com.sippina.gob.mx.periodo.ProrrogaService;
 import com.sippina.gob.mx.proespinna.RegistroProespinnaFiltros;
 import com.sippina.gob.mx.secretaria.Secretaria;
 import com.sippina.gob.mx.secretaria.SecretariaRepository;
@@ -25,6 +26,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -45,6 +47,7 @@ public class RegistroEspecialService {
     private final MunicipioRepository municipioRepository;
     private final SecretariaRepository secretariaRepository;
     private final PeriodoService periodoService;
+    private final ProrrogaService prorrogaService;
     private final HistorialEspecialService historialService;
     private final AuditoriaService auditoriaService;
 
@@ -55,6 +58,7 @@ public class RegistroEspecialService {
                                    MunicipioRepository municipioRepository,
                                    SecretariaRepository secretariaRepository,
                                    PeriodoService periodoService,
+                                   ProrrogaService prorrogaService,
                                    HistorialEspecialService historialService,
                                    AuditoriaService auditoriaService) {
         this.registroRepository = registroRepository;
@@ -64,6 +68,7 @@ public class RegistroEspecialService {
         this.municipioRepository = municipioRepository;
         this.secretariaRepository = secretariaRepository;
         this.periodoService = periodoService;
+        this.prorrogaService = prorrogaService;
         this.historialService = historialService;
         this.auditoriaService = auditoriaService;
     }
@@ -133,7 +138,9 @@ public class RegistroEspecialService {
         RegistroEspecial r = buscarPropio(id, u);
         exigirEditable(r);
         EstatusRegistro anterior = r.getEstatus();
-        if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()) {
+        if (anterior == EstatusRegistro.BORRADOR && !r.getPeriodo().isAbierto()
+                && !prorrogaService.vigente(r.getPeriodo().getId(),
+                        r.getSecretaria() == null ? null : r.getSecretaria().getId(), LocalDate.now())) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
         validarCompleto(r);
@@ -157,7 +164,9 @@ public class RegistroEspecialService {
                 ? r.getPeriodo() : periodoService.buscarOAbierto(d.periodoId());
         boolean correccionMismoPeriodo = r.getEstatus() == EstatusRegistro.OBSERVADO
                 && r.getPeriodo() != null && Objects.equals(r.getPeriodo().getId(), periodo.getId());
-        if (!periodo.isAbierto() && !correccionMismoPeriodo) {
+        if (!periodo.isAbierto() && !correccionMismoPeriodo
+                && !prorrogaService.vigente(periodo.getId(),
+                        r.getSecretaria() == null ? null : r.getSecretaria().getId(), LocalDate.now())) {
             throw NegocioException.invalido("El periodo de captura está cerrado");
         }
         LineaAccionEspecial linea = d.lineaAccionId() == null ? null

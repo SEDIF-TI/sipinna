@@ -1,7 +1,7 @@
 package com.sippina.gob.mx.proespinna;
 
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
+
 
 /** Población beneficiada por sexo y grupo de edad (formato PROESPINNA). Vacío = 0. */
 public record BeneficiariosDto(
