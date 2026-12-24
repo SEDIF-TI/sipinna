@@ -4,13 +4,19 @@ import com.sippina.gob.mx.auditoria.AuditoriaService;
 import com.sippina.gob.mx.comun.NegocioException;
 import com.sippina.gob.mx.secretaria.Secretaria;
 import com.sippina.gob.mx.secretaria.SecretariaRepository;
+import com.sippina.gob.mx.usuario.Usuario;
+import com.sippina.gob.mx.usuario.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ProrrogaService {
@@ -19,13 +25,16 @@ public class ProrrogaService {
     private final PeriodoCapturaRepository periodoRepository;
     private final SecretariaRepository secretariaRepository;
     private final AuditoriaService auditoriaService;
+    private final UsuarioRepository usuarioRepository;
 
     public ProrrogaService(ProrrogaRepository prorrogaRepository, PeriodoCapturaRepository periodoRepository,
-                           SecretariaRepository secretariaRepository, AuditoriaService auditoriaService) {
+                           SecretariaRepository secretariaRepository, AuditoriaService auditoriaService,
+                           UsuarioRepository usuarioRepository) {
         this.prorrogaRepository = prorrogaRepository;
         this.periodoRepository = periodoRepository;
         this.secretariaRepository = secretariaRepository;
         this.auditoriaService = auditoriaService;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @Transactional(readOnly = true)
@@ -39,6 +48,40 @@ public class ProrrogaService {
     @Transactional(readOnly = true)
     public boolean vigente(Long periodoId, Long secretariaId, LocalDate hoy) {
         return prorrogaRepository.existeVigente(periodoId, secretariaId, hoy);
+    }
+
+    /** Periodos donde ese usuario puede capturar: abiertos + los que tienen prórroga vigente para su secretaría. */
+    @Transactional(readOnly = true)
+    public List<PeriodoCapturableResponse> capturables(String username) {
+        LocalDate hoy = LocalDate.now();
+        List<PeriodoCapturableResponse> salida = new ArrayList<>();
+        Set<Long> incluidos = new HashSet<>();
+        for (PeriodoCaptura p : periodoRepository.findByAbiertoTrueOrderByAnioDescTrimestreDesc()) {
+            salida.add(aCapturable(p, false, null));
+            incluidos.add(p.getId());
+        }
+        Usuario u = usuarioRepository.findByCorreoOrUsername(username, username).orElse(null);
+        if (u != null) {
+            Long secId = u.getSecretaria() == null ? null : u.getSecretaria().getId();
+            Map<Long, Prorroga> porPeriodo = new HashMap<>();
+            for (Prorroga pr : prorrogaRepository.vigentesDe(secId, hoy)) {
+                Long pid = pr.getPeriodo().getId();
+                if (incluidos.contains(pid)) continue;
+                Prorroga actual = porPeriodo.get(pid);
+                if (actual == null || pr.getFechaLimite().isAfter(actual.getFechaLimite())) {
+                    porPeriodo.put(pid, pr);
+                }
+            }
+            for (Prorroga pr : porPeriodo.values()) {
+                salida.add(aCapturable(pr.getPeriodo(), true, pr.getFechaLimite()));
+            }
+        }
+        return salida;
+    }
+
+    private static PeriodoCapturableResponse aCapturable(PeriodoCaptura p, boolean viaProrroga, LocalDate hasta) {
+        return new PeriodoCapturableResponse(p.getId(), p.getAnio(), p.getTrimestre(), PeriodoService.etiqueta(p),
+                p.getFechaInicio(), p.getFechaFin(), p.isAbierto(), viaProrroga, hasta);
     }
 
     @Transactional
