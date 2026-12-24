@@ -7,16 +7,12 @@ import {
   Card,
   CardContent,
   Grid,
-  IconButton,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import UndoRounded from '@mui/icons-material/UndoRounded';
-import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
-import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import { sePuedeRevisar } from '../estatus';
 import { formatearFecha } from '../fechas';
 import { useAvisar } from '../avisos/Avisos';
@@ -172,37 +168,6 @@ function Revision({ id, api, Detalle }) {
         accion={
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <ChipEstatus estatus={r.estatus} revisor />
-            {posicion >= 0 && cola.length > 1 ? (
-              <>
-                <Typography variant="body2" color="text.secondary" sx={{ ml: 1, whiteSpace: 'nowrap' }}>
-                  {posicion + 1} de {cola.length}
-                </Typography>
-                <Tooltip title="Anterior">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Registro anterior"
-                      disabled={posicion === 0}
-                      onClick={() => ir(cola[posicion - 1])}
-                    >
-                      <ChevronLeftRounded />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Tooltip title="Siguiente">
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label="Registro siguiente"
-                      disabled={posicion === cola.length - 1}
-                      onClick={() => ir(cola[posicion + 1])}
-                    >
-                      <ChevronRightRounded />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </>
-            ) : null}
           </Stack>
         }
       />
