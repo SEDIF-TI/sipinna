@@ -12,6 +12,8 @@ import '@fontsource/montserrat/700.css';
 export const GUINDA = '#730A21';
 export const GRIS = '#40403F';
 export const ROSA = '#D9779A';
+// Paleta común para las gráficas de pastel/dona (se reutiliza en los dos reportes).
+export const COLORES_PIE = [GUINDA, ROSA, '#B04A6E', GRIS];
 
 const tema = createTheme(
   {

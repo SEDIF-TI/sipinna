@@ -2,14 +2,13 @@ import { Grid, Stack, Typography } from '@mui/material';
 import { BarChart } from '@mui/x-charts/BarChart';
 import { PieChart } from '@mui/x-charts/PieChart';
 import { MESES } from '../../comun/fechas';
-import { GRIS, GUINDA, ROSA } from '../../comun/theme';
+import { COLORES_PIE, GRIS, GUINDA, ROSA } from '../../comun/theme';
 import { Indicador, Indicadores } from '../../comun/componentes/Indicador';
 import { numero } from '../../comun/texto';
 import { Avance, Grafica, Seccion, TablaAvanceSecretarias, TablaGrupos } from './graficas';
 import { Dona } from './ReporteProespinna';
 
 const corto = (m) => MESES[m - 1].slice(0, 3);
-const COLORES_GRUPO = [ROSA, '#B04A6E', GRIS, '#7A7A78'];
 
 /** Cuerpo del reporte del Programa Especial: solo dibuja lo que manda /api/reportes/especial. */
 export default function ReporteEspecial({ r }) {
@@ -66,7 +65,7 @@ export default function ReporteEspecial({ r }) {
                     id: g.clave,
                     value: g.nna,
                     label: g.nombre,
-                    color: COLORES_GRUPO[i % 4],
+                    color: COLORES_PIE[i % COLORES_PIE.length],
                   })),
                   innerRadius: 60,
                   paddingAngle: 2,

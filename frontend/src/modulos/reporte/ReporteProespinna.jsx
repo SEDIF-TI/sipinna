@@ -2,7 +2,7 @@ import { Grid, Stack, Typography } from '@mui/material';
 import { BarChart } from '@mui/x-charts/BarChart';
 import { PieChart } from '@mui/x-charts/PieChart';
 import { MESES } from '../../comun/fechas';
-import { GRIS, GUINDA, ROSA } from '../../comun/theme';
+import { COLORES_PIE, GRIS, GUINDA, ROSA } from '../../comun/theme';
 import { Indicador, Indicadores } from '../../comun/componentes/Indicador';
 import { numero } from '../../comun/texto';
 import { Avance, Grafica, Seccion, TablaAvanceSecretarias, TablaGrupos } from './graficas';
@@ -51,7 +51,7 @@ export default function ReporteProespinna({ r }) {
             <BarChart
               height={300}
               dataset={r.poblacion}
-              xAxis={[{ scaleType: 'band', dataKey: 'rango', valueFormatter: (v) => `${v} años` }]}
+              xAxis={[{ scaleType: 'band', dataKey: 'rango' }]}
               series={[
                 { dataKey: 'mujeres', label: 'Mujeres', color: ROSA, valueFormatter: numero },
                 { dataKey: 'hombres', label: 'Hombres', color: GRIS, valueFormatter: numero },
@@ -136,7 +136,7 @@ export function Dona({ grupos, unidad = 'acciones' }) {
       height={300}
       series={[
         {
-          data: grupos.map((g, i) => ({ id: i, value: g.acciones, label: g.nombre, color: i ? ROSA : GUINDA })),
+          data: grupos.map((g, i) => ({ id: i, value: g.acciones, label: g.nombre, color: COLORES_PIE[i % COLORES_PIE.length] })),
           innerRadius: 60,
           paddingAngle: 2,
           cornerRadius: 4,
