@@ -48,7 +48,7 @@ export default function UsuariosTab() {
         page,
         size: 10,
         q,
-        rol: filtroRol === 'TODOS' ? undefined : filtroRol,
+        rol: filtroRol === 'TODOS' ? ROLES.USUARIO : filtroRol,
         activo: filtroEstado === 'todos' ? undefined : filtroEstado === 'activos',
       }),
     [token, q, filtroRol, filtroEstado],
@@ -166,7 +166,7 @@ export default function UsuariosTab() {
           etiqueta="Rol"
           valor={filtroRol}
           onCambiar={setFiltroRol}
-          opciones={[{ valor: 'TODOS', texto: 'Todos' }, ...roles.map((r) => ({ valor: r, texto: nombreDelRol(r) }))]}
+          opciones={[{ valor: 'TODOS', texto: 'Todos' }, ...roles.filter((r) => r !== ROLES.ADMINISTRADOR && r !== ROLES.SUPERADMINISTRADOR).map((r) => ({ valor: r, texto: nombreDelRol(r) }))]}
         />
         <Opciones
           etiqueta="Estado"
