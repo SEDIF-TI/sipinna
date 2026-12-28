@@ -22,7 +22,7 @@ final class ExcelComun {
 
     static final String[] MESES = {"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
             "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"};
-    private static final byte[] GUINDA = {(byte) 0x8B, (byte) 0x1E, (byte) 0x3F};
+    private static final byte[] GUINDA = {(byte) 0x69, (byte) 0x1C, (byte) 0x32}; // #691C32
     private static final byte[] ROSA_CLARO = {(byte) 0xF6, (byte) 0xE3, (byte) 0xE8};
     private static final byte[] GRIS = {(byte) 0xE4, (byte) 0xE4, (byte) 0xEA};
 
