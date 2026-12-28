@@ -145,7 +145,7 @@ export default function ReportesScreen() {
     <>
       <Encabezado
         titulo="Reportes y estadísticas"
-        subtitulo="Los números vienen ya calculados del servidor."
+        subtitulo="Totales y gráficas de lo que han reportado las secretarías."
         accion={
           <Button
             variant="contained"

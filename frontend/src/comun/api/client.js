@@ -52,11 +52,11 @@ export async function api(ruta, { method = 'GET', body, token } = {}) {
       throw new ApiError(
         0,
         method === 'GET'
-          ? 'El servidor está tardando en responder. Inténtalo de nuevo en un momento.'
-          : 'El servidor está tardando en responder. Tu captura sigue en pantalla; vuelve a intentarlo.',
+          ? 'El sistema está tardando en responder. Inténtalo de nuevo en un momento.'
+          : 'El sistema está tardando en responder. Tu captura sigue en pantalla; vuelve a intentarlo.',
       );
     }
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+    throw new ApiError(0, 'No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.');
   }
 
   const texto = await respuesta.text();
@@ -87,7 +87,7 @@ export async function descargar(ruta, { token, nombre }) {
   try {
     respuesta = await fetch(`${API_URL}${ruta}`, { headers: { Authorization: `Bearer ${token}` } });
   } catch {
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+    throw new ApiError(0, 'No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.');
   }
   if (!respuesta.ok) {
     if (respuesta.status === 401) alNoAutorizado?.();
