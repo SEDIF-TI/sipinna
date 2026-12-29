@@ -35,11 +35,4 @@ public class ProrrogaController {
                                         @Valid @RequestBody ProrrogaRequest datos, Authentication auth) {
         return prorrogaService.crear(periodoId, datos, auth.getName());
     }
-
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('GESTIONAR_PERIODOS')")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@PathVariable Long periodoId, @PathVariable Long id, Authentication auth) {
-        prorrogaService.eliminar(id, auth.getName());
-    }
 }

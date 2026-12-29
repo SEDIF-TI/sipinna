@@ -91,6 +91,10 @@ public class ProrrogaService {
         if (datos.fechaLimite().isBefore(LocalDate.now())) {
             throw NegocioException.invalido("La fecha límite no puede estar en el pasado");
         }
+        if (datos.fechaLimite().isBefore(periodo.getFechaFin())) {
+            throw NegocioException.invalido(
+                    "La fecha límite debe ser igual o posterior al cierre del trimestre (" + periodo.getFechaFin() + ")");
+        }
         LocalDateTime ahora = LocalDateTime.now();
         List<Prorroga> creadas = new ArrayList<>();
         if (Boolean.TRUE.equals(datos.paraTodas())) {
@@ -110,14 +114,6 @@ public class ProrrogaService {
         }
         LocalDate hoy = LocalDate.now();
         return creadas.stream().map(p -> aRespuesta(p, hoy)).toList();
-    }
-
-    @Transactional
-    public void eliminar(Long id, String actor) {
-        Prorroga p = prorrogaRepository.findById(id)
-                .orElseThrow(() -> NegocioException.noEncontrado("La prórroga no existe"));
-        prorrogaRepository.delete(p);
-        auditoriaService.registrar(actor, "PRORROGA_ELIMINADA", PeriodoService.etiqueta(p.getPeriodo()));
     }
 
     private Prorroga guardar(PeriodoCaptura periodo, Secretaria sec, LocalDate fechaLimite, String actor, LocalDateTime ahora) {

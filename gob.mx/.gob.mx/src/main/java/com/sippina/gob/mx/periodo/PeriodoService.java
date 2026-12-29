@@ -35,12 +35,22 @@ public class PeriodoService {
             throw NegocioException.conflicto("Ese trimestre ya fue creado");
         }
         // Trimestre 1 = enero-marzo, 2 = abril-junio, 3 = julio-septiembre, 4 = octubre-diciembre
-        LocalDate inicio = LocalDate.of(datos.anio(), (datos.trimestre() - 1) * 3 + 1, 1);
+        LocalDate trimestreInicio = LocalDate.of(datos.anio(), (datos.trimestre() - 1) * 3 + 1, 1);
+        LocalDate trimestreFin = trimestreInicio.plusMonths(3).minusDays(1);
+        // El administrador puede acotar el rango, pero siempre dentro del trimestre.
+        LocalDate inicio = datos.fechaInicio() != null ? datos.fechaInicio() : trimestreInicio;
+        LocalDate fin = datos.fechaFin() != null ? datos.fechaFin() : trimestreFin;
+        if (inicio.isBefore(trimestreInicio) || fin.isAfter(trimestreFin)) {
+            throw NegocioException.invalido("Las fechas deben estar dentro del trimestre.");
+        }
+        if (fin.isBefore(inicio)) {
+            throw NegocioException.invalido("La fecha de fin no puede ser anterior a la de inicio.");
+        }
         PeriodoCaptura p = new PeriodoCaptura();
         p.setAnio(datos.anio());
         p.setTrimestre(datos.trimestre());
         p.setFechaInicio(inicio);
-        p.setFechaFin(inicio.plusMonths(3).minusDays(1));
+        p.setFechaFin(fin);
         p.setAbierto(datos.abierto() == null || datos.abierto());
         p = periodoRepository.save(p);
         auditoriaService.registrar(actor, "PERIODO_CREADO", etiqueta(p));

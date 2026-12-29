@@ -31,6 +31,4 @@ export const prorrogasApi = {
   listar: (token, periodoId) => api(`/api/periodos/${periodoId}/prorrogas`, { token }),
   crear: (token, periodoId, datos) =>
     api(`/api/periodos/${periodoId}/prorrogas`, { method: 'POST', body: datos, token }),
-  eliminar: (token, periodoId, id) =>
-    api(`/api/periodos/${periodoId}/prorrogas/${id}`, { method: 'DELETE', token }),
 };
