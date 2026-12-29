@@ -259,9 +259,14 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
     const a = parseInt(anio, 10);
     if (!Number.isInteger(a) || a < 2020 || a > 2100) return null;
     const pad = (n) => String(n).padStart(2, '0');
+    const iso = (fecha) => `${fecha.getFullYear()}-${pad(fecha.getMonth() + 1)}-${pad(fecha.getDate())}`;
     const mes0 = (trimestre - 1) * 3;
+    // Inicio = primer día hábil del mes: si el día 1 cae en sábado o domingo, se recorre al lunes.
+    const dia1 = new Date(a, mes0, 1);
+    const dow = dia1.getDay();
+    const inicio = new Date(a, mes0, 1 + (dow === 0 ? 1 : dow === 6 ? 2 : 0));
     const fin = new Date(a, mes0 + 3, 0);
-    return { min: `${a}-${pad(mes0 + 1)}-01`, max: `${a}-${pad(fin.getMonth() + 1)}-${pad(fin.getDate())}` };
+    return { min: iso(inicio), max: iso(fin) };
   }, [anio, trimestre]);
 
   // Al cambiar de trimestre o año, el rango vuelve a cubrir el trimestre completo.
@@ -329,30 +334,18 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
 
       <Stack spacing={2}>
         <Typography variant="body2" color="text.secondary">
-          Elige el rango exacto de captura dentro del trimestre.
+          Elige hasta qué día pueden capturar este trimestre.
         </Typography>
-        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
-          <TextField
-            label="Inicio del periodo"
-            type="date"
-            value={fechaInicio}
-            onChange={(e) => setFechaInicio(e.target.value)}
-            error={!!errores.fechaInicio}
-            helperText={errores.fechaInicio}
-            slotProps={{ htmlInput: { min: rango?.min, max: rango?.max }, inputLabel: { shrink: true } }}
-            sx={{ maxWidth: 200 }}
-          />
-          <TextField
-            label="Fin del periodo"
-            type="date"
-            value={fechaFin}
-            onChange={(e) => setFechaFin(e.target.value)}
-            error={!!errores.fechaFin}
-            helperText={errores.fechaFin}
-            slotProps={{ htmlInput: { min: fechaInicio || rango?.min, max: rango?.max }, inputLabel: { shrink: true } }}
-            sx={{ maxWidth: 200 }}
-          />
-        </Stack>
+        <TextField
+          label="Fin del periodo"
+          type="date"
+          value={fechaFin}
+          onChange={(e) => setFechaFin(e.target.value)}
+          error={!!errores.fechaFin}
+          helperText={errores.fechaFin}
+          slotProps={{ htmlInput: { min: rango?.min, max: rango?.max }, inputLabel: { shrink: true } }}
+          sx={{ maxWidth: 200 }}
+        />
       </Stack>
       <Opciones
         etiqueta="¿Abrirlo para captura?"
@@ -421,6 +414,7 @@ function DialogoProrroga({ periodo, onCerrar, onCambio }) {
       setFechaLimite('');
       await cargar();
       onCambio?.();
+      onCerrar();
     } catch (e) {
       setError(e.message);
     } finally {
