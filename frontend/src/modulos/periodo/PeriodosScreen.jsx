@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Checkbox, Collapse, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 import AddRounded from '@mui/icons-material/AddRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
+import HistoryRounded from '@mui/icons-material/HistoryRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
+import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import { ApiError } from '../../comun/api/client';
-import { isoADmy } from '../../comun/fechas';
+import { isoADmy, isoALargoConDia } from '../../comun/fechas';
 import Cargando from '../../comun/componentes/Cargando';
 import Dialogo from '../../comun/componentes/Dialogo';
 import Encabezado from '../../comun/componentes/Encabezado';
@@ -19,7 +22,7 @@ import { seguimientoEspecialApi } from '../especial/api';
 import { useAvisar } from '../../comun/avisos/Avisos';
 import useAvisoDePantalla from '../../comun/avisos/useAvisoDePantalla';
 
-const MESES = ['enero a marzo', 'abril a junio', 'julio a septiembre', 'octubre a diciembre'];
+const MESES = ['Enero a Marzo', 'Abril a Junio', 'Julio a Septiembre', 'Octubre a Diciembre'];
 
 // El administrador y el superadministrador abren y cierran trimestres de captura (permiso GESTIONAR_PERIODOS).
 export default function PeriodosScreen() {
@@ -245,9 +248,29 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
   const [anio, setAnio] = useState(String(hoy.getFullYear()));
   const [trimestre, setTrimestre] = useState(Math.floor(hoy.getMonth() / 3) + 1);
   const [abierto, setAbierto] = useState('si');
+  const [fechaInicio, setFechaInicio] = useState('');
+  const [fechaFin, setFechaFin] = useState('');
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState(null);
   const [guardando, setGuardando] = useState(false);
+
+  // El trimestre define los 3 meses; el calendario solo deja elegir dentro de ese rango.
+  const rango = useMemo(() => {
+    const a = parseInt(anio, 10);
+    if (!Number.isInteger(a) || a < 2020 || a > 2100) return null;
+    const pad = (n) => String(n).padStart(2, '0');
+    const mes0 = (trimestre - 1) * 3;
+    const fin = new Date(a, mes0 + 3, 0);
+    return { min: `${a}-${pad(mes0 + 1)}-01`, max: `${a}-${pad(fin.getMonth() + 1)}-${pad(fin.getDate())}` };
+  }, [anio, trimestre]);
+
+  // Al cambiar de trimestre o año, el rango vuelve a cubrir el trimestre completo.
+  useEffect(() => {
+    if (rango) {
+      setFechaInicio(rango.min);
+      setFechaFin(rango.max);
+    }
+  }, [rango]);
 
   const guardar = async () => {
     const a = parseInt(anio, 10);
@@ -259,7 +282,7 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
     setErrorGeneral(null);
     setGuardando(true);
     try {
-      onCreado(await periodosApi.crear(token, { anio: a, trimestre, abierto: abierto === 'si' }));
+      onCreado(await periodosApi.crear(token, { anio: a, trimestre, fechaInicio, fechaFin, abierto: abierto === 'si' }));
     } catch (e) {
       if (e instanceof ApiError && e.detalles) setErrores(e.detalles);
       else setErrorGeneral(e.message);
@@ -291,14 +314,46 @@ function FormularioPeriodo({ onCerrar, onCreado }) {
         slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4 } }}
         sx={{ maxWidth: 160 }}
       />
-      <Opciones
-        etiqueta="Trimestre *"
-        valor={trimestre}
-        onCambiar={setTrimestre}
-        error={errores.trimestre}
-        ayuda={`De ${MESES[trimestre - 1]}.`}
-        opciones={[1, 2, 3, 4].map((t) => ({ valor: t, texto: `Trimestre ${t}` }))}
-      />
+      <Stack spacing={1.5}>
+        <Opciones
+          etiqueta="Trimestre *"
+          valor={trimestre}
+          onCambiar={setTrimestre}
+          error={errores.trimestre}
+          opciones={[1, 2, 3, 4].map((t) => ({ valor: t, texto: `Trimestre ${t}` }))}
+        />
+        <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+          De {MESES[trimestre - 1]}.
+        </Typography>
+      </Stack>
+
+      <Stack spacing={2}>
+        <Typography variant="body2" color="text.secondary">
+          Elige el rango exacto de captura dentro del trimestre.
+        </Typography>
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
+          <TextField
+            label="Inicio del periodo"
+            type="date"
+            value={fechaInicio}
+            onChange={(e) => setFechaInicio(e.target.value)}
+            error={!!errores.fechaInicio}
+            helperText={errores.fechaInicio}
+            slotProps={{ htmlInput: { min: rango?.min, max: rango?.max }, inputLabel: { shrink: true } }}
+            sx={{ maxWidth: 200 }}
+          />
+          <TextField
+            label="Fin del periodo"
+            type="date"
+            value={fechaFin}
+            onChange={(e) => setFechaFin(e.target.value)}
+            error={!!errores.fechaFin}
+            helperText={errores.fechaFin}
+            slotProps={{ htmlInput: { min: fechaInicio || rango?.min, max: rango?.max }, inputLabel: { shrink: true } }}
+            sx={{ maxWidth: 200 }}
+          />
+        </Stack>
+      </Stack>
       <Opciones
         etiqueta="¿Abrirlo para captura?"
         valor={abierto}
@@ -324,7 +379,7 @@ function DialogoProrroga({ periodo, onCerrar, onCambio }) {
   const [fechaLimite, setFechaLimite] = useState('');
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
-  const [quitando, setQuitando] = useState(null);
+  const [verHistorial, setVerHistorial] = useState(false);
 
   const cargar = useCallback(() => {
     setCargando(true);
@@ -349,6 +404,10 @@ function DialogoProrroga({ periodo, onCerrar, onCambio }) {
       setError('Elige una fecha límite.');
       return;
     }
+    if (fechaLimite < minLimite) {
+      setError('La fecha límite debe ser igual o posterior al cierre del trimestre.');
+      return;
+    }
     if (!paraTodas && elegidas.length === 0) {
       setError('Elige al menos una secretaría o marca «Todas».');
       return;
@@ -369,64 +428,26 @@ function DialogoProrroga({ periodo, onCerrar, onCambio }) {
     }
   };
 
-  const quitar = async (id) => {
-    setQuitando(id);
-    try {
-      await prorrogasApi.eliminar(token, periodo.id, id);
-      await cargar();
-      onCambio?.();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setQuitando(null);
-    }
-  };
-
   const hoy = new Date().toISOString().slice(0, 10);
+  // La prórroga extiende el trimestre: no puede vencer antes de que el trimestre cierre.
+  const minLimite = periodo.fechaFin && periodo.fechaFin > hoy ? periodo.fechaFin : hoy;
 
   return (
     <Dialogo
       abierto
       titulo={`Prórroga — ${periodo.etiqueta}`}
       onCerrar={onCerrar}
-      acciones={<Button onClick={onCerrar}>Cerrar</Button>}
+      acciones={
+        <Button variant="contained" loading={guardando} onClick={agregar}>
+          Agregar prórroga
+        </Button>
+      }
     >
       <Typography variant="body2" color="text.secondary">
         Deja que una secretaría (o todas) siga capturando este trimestre aunque esté cerrado, hasta la fecha que elijas.
       </Typography>
 
-      {cargando ? (
-        <Cargando />
-      ) : prorrogas.length ? (
-        <Stack spacing={1}>
-          <Typography variant="overline" sx={{ fontWeight: 600 }}>
-            Prórrogas actuales
-          </Typography>
-          {prorrogas.map((p) => (
-            <Stack key={p.id} direction="row" sx={{ alignItems: 'center', gap: 1, justifyContent: 'space-between' }}>
-              <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="body2">{p.secretaria}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  · hasta {isoADmy(p.fechaLimite)}
-                </Typography>
-                <Pastilla texto={p.vigente ? 'Vigente' : 'Vencida'} tono={p.vigente ? 'verde' : 'gris'} />
-              </Stack>
-              <Button size="small" color="error" loading={quitando === p.id} onClick={() => quitar(p.id)}>
-                Quitar
-              </Button>
-            </Stack>
-          ))}
-        </Stack>
-      ) : (
-        <Typography variant="body2" color="text.secondary">
-          Este periodo no tiene prórrogas.
-        </Typography>
-      )}
-
       <Stack spacing={2}>
-        <Typography variant="overline" sx={{ fontWeight: 600 }}>
-          Agregar prórroga
-        </Typography>
         <Opciones
           etiqueta="¿A quién aplica?"
           valor={paraTodas ? 'todas' : 'elegir'}
@@ -454,13 +475,44 @@ function DialogoProrroga({ periodo, onCerrar, onCambio }) {
           type="date"
           value={fechaLimite}
           onChange={(e) => setFechaLimite(e.target.value)}
-          slotProps={{ htmlInput: { min: hoy }, inputLabel: { shrink: true } }}
+          slotProps={{ htmlInput: { min: minLimite }, inputLabel: { shrink: true } }}
           sx={{ maxWidth: 200 }}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <Button variant="contained" loading={guardando} onClick={agregar} sx={{ alignSelf: 'flex-start' }}>
-          Agregar prórroga
+      </Stack>
+
+      <Stack spacing={1}>
+        <Button
+          variant="text"
+          size="small"
+          startIcon={<HistoryRounded />}
+          endIcon={verHistorial ? <ExpandLessRounded /> : <ExpandMoreRounded />}
+          onClick={() => setVerHistorial((v) => !v)}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          {verHistorial ? 'Ocultar historial' : `Ver historial de prórrogas (${prorrogas.length})`}
         </Button>
+        <Collapse in={verHistorial}>
+          {cargando ? (
+            <Cargando />
+          ) : prorrogas.length ? (
+            <Stack spacing={1}>
+              {prorrogas.map((p) => (
+                <Stack key={p.id} direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Typography variant="body2">{p.secretaria}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    · hasta {isoALargoConDia(p.fechaLimite)}
+                  </Typography>
+                  <Pastilla texto={p.vigente ? 'Vigente' : 'Vencida'} tono={p.vigente ? 'verde' : 'gris'} />
+                </Stack>
+              ))}
+            </Stack>
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Este periodo no tiene prórrogas.
+            </Typography>
+          )}
+        </Collapse>
       </Stack>
     </Dialogo>
   );

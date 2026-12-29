@@ -1,18 +1,18 @@
 // Fechas. En el backend van como "AAAA-MM-DD" (ISO), que se comparan como texto.
 
 export const MESES = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre',
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
 ];
 /** 4 → 'Abril'; vacío si no hay mes. */
 export const nombreMes = (mes) => {
@@ -33,6 +33,24 @@ export function isoADmy(iso) {
   if (!iso) return '';
   const [a, m, d] = iso.slice(0, 10).split('-');
   return a && m && d ? `${d}/${m}/${a}` : iso;
+}
+
+/** "2026-12-31" → "31 de diciembre de 2026" */
+export function isoALargo(iso) {
+  if (!iso) return '';
+  const [a, m, d] = iso.slice(0, 10).split('-');
+  return a && m && d ? `${Number(d)} de ${MESES[Number(m) - 1]} de ${a}` : iso;
+}
+
+export const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+/** "2026-12-31" → "jueves 31 de diciembre de 2026" (día de la semana en letra). */
+export function isoALargoConDia(iso) {
+  if (!iso) return '';
+  const [a, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!(a && m && d)) return iso;
+  const dia = DIAS[new Date(a, m - 1, d).getDay()];
+  return `${dia} ${d} de ${MESES[m - 1]} de ${a}`;
 }
 
 /** "01/10/2026" → "2026-10-01", o null si no es una fecha válida. */
